@@ -26,10 +26,19 @@ spec:
         runAsNonRoot: true
         runAsUser: 1001
         fsGroup: 1001
+      # hostPath volumes ignore fsGroup; open the shared folder for the non-root app user
+      initContainers:
+        - name: volume-permissions
+          image: absolvid-archive-worker:local
+          imagePullPolicy: Never
+          command: ["sh", "-c", "chmod 0777 /data/archive || true"]
+          securityContext: { runAsUser: 0, runAsNonRoot: false }
+          volumeMounts:
+            - { name: archive, mountPath: /data/archive }
       containers:
         - name: archive-worker
-          image: ghcr.io/GITHUB_USER/absolvid-archive-worker:latest
-          imagePullPolicy: Always
+          image: absolvid-archive-worker:local   # built locally and loaded with `kind load docker-image`
+          imagePullPolicy: Never
           ports:
             - { containerPort: 3002 }
           envFrom:

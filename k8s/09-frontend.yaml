@@ -16,8 +16,8 @@ spec:
     spec:
       containers:
         - name: frontend
-          image: ghcr.io/GITHUB_USER/absolvid-frontend:latest
-          imagePullPolicy: Always
+          image: absolvid-frontend:local   # built locally and loaded with `kind load docker-image`
+          imagePullPolicy: Never
           ports:
             - { containerPort: 80 }
           resources:

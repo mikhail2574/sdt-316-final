@@ -3,17 +3,24 @@
 # and demonstrate pod survival when one node is drained.
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
+kubeadmConfigPatches:
+  # Docker Desktop's WSL2 VM still uses cgroup v1; Kubernetes >= 1.35 refuses it by default.
+  - |
+    kind: KubeletConfiguration
+    failCgroupV1: false
 nodes:
   - role: control-plane
-    kubeadmConfigPatches:
-      - |
-        kind: InitConfiguration
-        nodeRegistration:
-          kubeletExtraArgs:
-            node-labels: "ingress-ready=true"
+  # Both workers mount the same host folder, which backs the ReadWriteMany
+  # PersistentVolumes (segments + archive) that Terraform creates.
   - role: worker
     labels:
       topology.kubernetes.io/zone: zone-a
+    extraMounts:
+      - hostPath: /tmp/absolvid-shared
+        containerPath: /mnt/absolvid
   - role: worker
     labels:
       topology.kubernetes.io/zone: zone-b
+    extraMounts:
+      - hostPath: /tmp/absolvid-shared
+        containerPath: /mnt/absolvid

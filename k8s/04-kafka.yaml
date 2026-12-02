@@ -1,45 +1,5 @@
-# Minimal single-node Kafka + Zookeeper for the local track demo.
-# For production: use Strimzi operator or managed Kafka.
----
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: zookeeper
-  namespace: absolvid
-spec:
-  replicas: 1
-  selector:
-    matchLabels: { app: zookeeper }
-  template:
-    metadata:
-      labels: { app: zookeeper }
-    spec:
-      containers:
-        - name: zookeeper
-          image: bitnami/zookeeper:3.9
-          env:
-            - { name: ALLOW_ANONYMOUS_LOGIN, value: "yes" }
-          ports:
-            - { containerPort: 2181 }
-          resources:
-            requests: { cpu: 100m, memory: 256Mi }
-            limits:   { cpu: 500m, memory: 512Mi }
-          livenessProbe:
-            exec:
-              command: ["zkServer.sh", "status"]
-            initialDelaySeconds: 15
-            periodSeconds: 10
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: zookeeper
-  namespace: absolvid
-spec:
-  selector: { app: zookeeper }
-  ports:
-    - { port: 2181, targetPort: 2181 }
----
+# Single-broker Kafka in KRaft mode (no ZooKeeper) for the local track.
+# For production: Strimzi operator or a managed service with 3 brokers.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -47,32 +7,50 @@ metadata:
   namespace: absolvid
 spec:
   replicas: 1
+  strategy: { type: Recreate }
   selector:
     matchLabels: { app: kafka }
   template:
     metadata:
       labels: { app: kafka }
     spec:
+      # Service links would inject KAFKA_PORT etc., which the image reads as broker config
+      enableServiceLinks: false
       containers:
         - name: kafka
-          image: bitnami/kafka:3.6
+          image: apache/kafka:3.7.0
           env:
-            - { name: KAFKA_CFG_ZOOKEEPER_CONNECT,       value: zookeeper:2181 }
-            - { name: KAFKA_CFG_LISTENERS,               value: PLAINTEXT://:9092 }
-            - { name: KAFKA_CFG_ADVERTISED_LISTENERS,    value: PLAINTEXT://kafka:9092 }
-            - { name: KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE, value: "true" }
-            - { name: ALLOW_PLAINTEXT_LISTENER,          value: "yes" }
+            - { name: KAFKA_NODE_ID,                          value: "1" }
+            - { name: KAFKA_PROCESS_ROLES,                    value: "broker,controller" }
+            - { name: KAFKA_CONTROLLER_QUORUM_VOTERS,         value: "1@localhost:9093" }
+            - { name: KAFKA_LISTENERS,                        value: "PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093" }
+            - { name: KAFKA_ADVERTISED_LISTENERS,             value: "PLAINTEXT://kafka:9092" }
+            - { name: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP,   value: "PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT" }
+            - { name: KAFKA_CONTROLLER_LISTENER_NAMES,        value: "CONTROLLER" }
+            - { name: KAFKA_INTER_BROKER_LISTENER_NAME,       value: "PLAINTEXT" }
+            - { name: KAFKA_AUTO_CREATE_TOPICS_ENABLE,        value: "true" }
+            # 2 partitions so both archive-worker replicas get work
+            - { name: KAFKA_NUM_PARTITIONS,                   value: "2" }
+            - { name: KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR, value: "1" }
+            - { name: KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR, value: "1" }
+            - { name: KAFKA_TRANSACTION_STATE_LOG_MIN_ISR,    value: "1" }
+            - { name: KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS, value: "0" }
+            - { name: KAFKA_HEAP_OPTS,                        value: "-Xmx512m -Xms512m" }
+            - { name: CLUSTER_ID,                             value: "MkU3OEVBNTcwNTJENDM2Qk" }
           ports:
             - { containerPort: 9092 }
           resources:
-            requests: { cpu: 200m, memory: 512Mi }
+            requests: { cpu: 200m, memory: 768Mi }
             limits:   { cpu: 1000m, memory: 1Gi }
+          # TCP check: a metadata check would loop through the Service, which has no endpoint until ready
           readinessProbe:
-            exec:
-              command: ["kafka-topics.sh", "--bootstrap-server", "localhost:9092", "--list"]
-            initialDelaySeconds: 30
-            periodSeconds: 10
-            failureThreshold: 10
+            tcpSocket: { port: 9092 }
+            initialDelaySeconds: 10
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket: { port: 9092 }
+            initialDelaySeconds: 60
+            periodSeconds: 15
 ---
 apiVersion: v1
 kind: Service

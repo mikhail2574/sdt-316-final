@@ -18,6 +18,7 @@ export type AppDeps = {
   getK8sApi:   () => k8s.CoreV1Api | null;
   broadcast:   (data: string) => void;
   isDbReady:   () => boolean;
+  onSseClient?: (req: Request, res: Response) => void;
 };
 
 export function createApp(deps: AppDeps, frontendDist = '') {
@@ -121,7 +122,7 @@ export function createApp(deps: AppDeps, frontendDist = '') {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.flushHeaders();
     res.write('data: {"type":"connected"}\n\n');
-    req.on('close', () => { /* cleanup handled by server.ts */ });
+    deps.onSseClient?.(req, res);
   });
 
   // ── pods ──────────────────────────────────────────────────────────────────

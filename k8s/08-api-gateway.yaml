@@ -27,8 +27,8 @@ spec:
         fsGroup: 1001
       containers:
         - name: api-gateway
-          image: ghcr.io/GITHUB_USER/absolvid-api-gateway:latest
-          imagePullPolicy: Always
+          image: absolvid-api-gateway:local   # built locally and loaded with `kind load docker-image`
+          imagePullPolicy: Never
           ports:
             - { containerPort: 3000 }
           envFrom:

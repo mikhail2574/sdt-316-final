@@ -1,4 +1,5 @@
 import dotenv from 'dotenv';
+import * as os from 'os';
 import { Pool } from 'pg';
 import { Kafka, Producer, Consumer } from 'kafkajs';
 import * as k8s from '@kubernetes/client-node';
@@ -39,7 +40,8 @@ async function initKafka() {
   const brokers = (process.env.KAFKA_BROKERS ?? 'kafka:9092').split(',');
   const kafka   = new Kafka({ clientId: 'api-gateway', brokers });
   producer      = kafka.producer();
-  const consumer: Consumer = kafka.consumer({ groupId: 'api-gateway-sse' });
+  // one group per replica: every gateway pod must receive every update for its own SSE clients
+  const consumer: Consumer = kafka.consumer({ groupId: `api-gateway-sse-${os.hostname()}` });
 
   for (let i = 0; i < 15; i++) {
     try {
@@ -85,15 +87,12 @@ const app = createApp({
   getK8sApi:   () => k8sApi,
   broadcast:   broadcastSSE,
   isDbReady:   () => dbReady,
+  onSseClient: (req, res) => {
+    sseClients.add(res);
+    const keepAlive = setInterval(() => { res.write(':keepalive\n\n'); }, 15_000);
+    req.on('close', () => { clearInterval(keepAlive); sseClients.delete(res); });
+  },
 }, process.env.FRONTEND_DIST ?? '');
-
-// Extend SSE route to track clients (createApp sets up headers, we track here)
-app.use('/api/events', (req, res, next) => {
-  sseClients.add(res);
-  const keepAlive = setInterval(() => { res.write(':keepalive\n\n'); }, 15_000);
-  req.on('close', () => { clearInterval(keepAlive); sseClients.delete(res); });
-  next();
-});
 
 function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
 

@@ -124,7 +124,8 @@ async function publishUpdate(update: JobUpdate) {
 
 async function updateJobStatus(jobId: string, cameraId: string, status: string, step: string, extra?: Partial<JobUpdate>) {
   console.log(`[worker] job ${jobId} → ${status}: ${step}`);
-  await upsertJob(jobId, { status, workerPod: WORKER_POD, ...extra });
+  // camera_id is NOT NULL and Postgres checks it before ON CONFLICT, so every upsert must carry it
+  await upsertJob(jobId, { status, cameraId, workerPod: WORKER_POD, ...extra });
   await publishUpdate({
     type: 'JobUpdate',
     jobId, cameraId, status, step,
@@ -152,7 +153,7 @@ async function processArchiveRequest(req: ArchiveRequest) {
       await updateJobStatus(jobId, cameraId, 'FAILED', 'No segments found', { error: 'No segments found' });
       return;
     }
-    await upsertJob(jobId, { segmentCount: tsFiles.length, tsFiles });
+    await upsertJob(jobId, { cameraId, segmentCount: tsFiles.length, tsFiles });
 
     // Step 2: download
     await updateJobStatus(jobId, cameraId, 'DOWNLOADING', `Downloading ${tsFiles.length} segment(s)`);
@@ -180,7 +181,7 @@ async function processArchiveRequest(req: ArchiveRequest) {
       durationSeconds:  durationSec,
     });
     await upsertJob(jobId, {
-      status: 'COMPLETED', mp4Key,
+      status: 'COMPLETED', cameraId, mp4Key,
       fileSizeBytes: stats.size, durationSeconds: durationSec,
     });
 
@@ -195,7 +196,7 @@ async function processArchiveRequest(req: ArchiveRequest) {
   } catch (err) {
     const msg = (err as Error).message;
     console.error(`[worker] job ${jobId} FAILED:`, msg);
-    await upsertJob(jobId, { status: 'FAILED', errorMessage: msg });
+    await upsertJob(jobId, { status: 'FAILED', cameraId, errorMessage: msg });
     await publishUpdate({ type: 'JobUpdate', jobId, cameraId, status: 'FAILED',
       step: 'Job failed', workerPod: WORKER_POD, timestamp: Date.now(), error: msg });
   } finally {

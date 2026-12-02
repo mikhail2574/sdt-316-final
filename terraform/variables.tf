@@ -17,7 +17,7 @@ variable "environment" {
 }
 
 variable "storage_class" {
-  description = "StorageClass for PVCs (use 'standard' for kind, 'local-path' for minikube)"
+  description = "StorageClass for the PostgreSQL PVC (use 'standard' for kind, 'local-path' for minikube)"
   type        = string
   default     = "standard"
 }

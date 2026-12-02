@@ -9,10 +9,10 @@ This document covers: how to deploy, how to roll back, and the first three thing
 ### Prerequisites check
 
 ```bash
-kind version        # >= 0.23
+kind version        # >= 0.23, must be on PATH (Terraform calls it)
 kubectl version     # >= 1.29
 terraform version   # >= 1.6
-docker info         # daemon running
+docker info         # daemon running, >= 6 GB memory for Docker
 ```
 
 ### Full deploy from scratch
@@ -21,25 +21,26 @@ docker info         # daemon running
 # 1. Clone
 git clone https://github.com/mikhail2574/sdt-316-final && cd sdt-316-final
 
-# 2. Provision infrastructure
-cd terraform && terraform init && terraform apply -auto-approve && cd ..
+# 2. Provision infrastructure (two steps: the kubernetes provider
+#    cannot be configured until the kind cluster exists)
+cd terraform
+terraform init
+terraform apply -target=null_resource.kubeconfig_update   # kind cluster: 1 control-plane + 2 workers
+terraform apply                                           # namespace, ConfigMap, Secret, volumes
+cd ..
 
-# 3. Load images into kind (no registry needed)
+# 3. Build images and load them into kind (no registry needed)
 for svc in stream-simulator archive-worker api-gateway frontend; do
   docker build -t absolvid-$svc:local services/$svc
   kind load docker-image absolvid-$svc:local --name absolvid
 done
 
-# 4. Patch manifests for local images
-# (edit k8s/06-*.yaml .. k8s/09-*.yaml: change imagePullPolicy to Never, image to absolvid-<svc>:local)
-
-# 5. Apply
+# 4. Deploy workloads (k8s/ holds only workloads; Terraform owns namespace/config/volumes)
 kubectl apply -f k8s/
-kubectl rollout status deployment -n absolvid --timeout=180s
+kubectl rollout status deployment -n absolvid --timeout=300s
 
-# 6. Port-forward
-kubectl port-forward -n absolvid svc/frontend    8080:80  &
-kubectl port-forward -n absolvid svc/api-gateway 3000:3000 &
+# 5. Open the UI (nginx proxies /api to api-gateway)
+kubectl port-forward -n absolvid svc/frontend 8080:80
 ```
 
 Open http://localhost:8080
@@ -104,7 +105,7 @@ Common causes:
 
 ```bash
 kubectl exec -n absolvid deploy/kafka -- \
-  kafka-topics.sh --bootstrap-server localhost:9092 --list
+  /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
 ```
 
 Should list `stream-segments`, `archive-requests`, `job-updates`. If command hangs — Kafka is not ready (KRaft mode, no ZooKeeper).
@@ -119,7 +120,7 @@ kubectl rollout restart deployment/kafka -n absolvid
 
 ```bash
 kubectl exec -n absolvid deploy/kafka -- \
-  kafka-consumer-groups.sh --bootstrap-server localhost:9092 \
+  /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 \
   --group archive-workers --describe
 ```
 
@@ -142,7 +143,7 @@ Check that the PVC is bound:
 kubectl get pvc -n absolvid
 ```
 
-If `postgres-pvc` is `Pending` — the StorageClass may not exist on this cluster. For kind, use `standard`.
+`postgres-pvc` stays `Pending` until the postgres pod is scheduled (kind's `standard` class binds on first use). `segments-pvc` and `archive-pvc` bind to the static PVs `absolvid-segments` / `absolvid-archive` that Terraform creates; if they are `Pending`, check `kubectl get pv`.
 
 ---
 
