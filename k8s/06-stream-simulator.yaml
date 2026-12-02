@@ -1,0 +1,58 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: stream-simulator
+  namespace: absolvid
+  labels:
+    app: stream-simulator
+    version: "1.0"
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: stream-simulator }
+  template:
+    metadata:
+      labels: { app: stream-simulator }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        fsGroup: 1001
+      containers:
+        - name: stream-simulator
+          image: ghcr.io/GITHUB_USER/absolvid-stream-simulator:latest
+          imagePullPolicy: Always
+          ports:
+            - { containerPort: 3001 }
+          envFrom:
+            - configMapRef: { name: absolvid-config }
+          env:
+            - { name: PORT, value: "3001" }
+          volumeMounts:
+            - { name: segments, mountPath: /data/segments }
+          resources:
+            requests: { cpu: 200m, memory: 256Mi }
+            limits:   { cpu: 1000m, memory: 512Mi }
+          livenessProbe:
+            httpGet: { path: /health, port: 3001 }
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: { path: /ready, port: 3001 }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 5
+      volumes:
+        - name: segments
+          persistentVolumeClaim: { claimName: segments-pvc }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: stream-simulator
+  namespace: absolvid
+spec:
+  selector: { app: stream-simulator }
+  ports:
+    - { port: 3001, targetPort: 3001 }

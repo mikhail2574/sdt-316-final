@@ -1,0 +1,192 @@
+# AbsolvID — local dev stack
+# Usage: docker compose up --build
+
+networks:
+  absolvid:
+    driver: bridge
+
+volumes:
+  postgres-data:
+  minio-data:
+  segments-data:
+  archive-data:
+  kafka-data:
+  zookeeper-data:
+
+services:
+  # ── infrastructure ──────────────────────────────────────────────────────
+  zookeeper:
+    image: bitnami/zookeeper:3.9
+    environment:
+      ALLOW_ANONYMOUS_LOGIN: "yes"
+    volumes:
+      - zookeeper-data:/bitnami/zookeeper
+    networks: [absolvid]
+    healthcheck:
+      test: ["CMD", "zkServer.sh", "status"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  kafka:
+    image: bitnami/kafka:3.6
+    depends_on:
+      zookeeper:
+        condition: service_healthy
+    environment:
+      KAFKA_CFG_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_CFG_LISTENERS: PLAINTEXT://:9092
+      KAFKA_CFG_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE: "true"
+      ALLOW_PLAINTEXT_LISTENER: "yes"
+    volumes:
+      - kafka-data:/bitnami/kafka
+    networks: [absolvid]
+    healthcheck:
+      test: ["CMD", "kafka-topics.sh", "--bootstrap-server", "localhost:9092", "--list"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: absolvid
+      POSTGRES_USER: absolvid
+      POSTGRES_PASSWORD: absolvid
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks: [absolvid]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U absolvid"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin123
+    volumes:
+      - minio-data:/data
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    networks: [absolvid]
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Create MinIO bucket on startup
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+        mc alias set local http://minio:9000 minioadmin minioadmin123 &&
+        mc mb --ignore-existing local/absolvid &&
+        echo 'Bucket ready'
+      "
+    networks: [absolvid]
+
+  # ── application services ─────────────────────────────────────────────────
+  stream-simulator:
+    build:
+      context: ./services/stream-simulator
+      dockerfile: Dockerfile
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      PORT: "3001"
+      KAFKA_BROKERS: kafka:9092
+      KAFKA_SEGMENTS_TOPIC: stream-segments
+      STORAGE_TYPE: local
+      STORAGE_PATH: /data/segments
+      SEGMENT_INTERVAL_MS: "30000"
+      SEGMENT_DURATION_S: "5"
+      FFMPEG_CMD: ffmpeg
+    volumes:
+      - segments-data:/data/segments
+    networks: [absolvid]
+    ports:
+      - "3001:3001"
+    restart: unless-stopped
+
+  archive-worker:
+    build:
+      context: ./services/archive-worker
+      dockerfile: Dockerfile
+    depends_on:
+      kafka:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      PORT: "3002"
+      KAFKA_BROKERS: kafka:9092
+      KAFKA_REQUESTS_TOPIC: archive-requests
+      KAFKA_UPDATES_TOPIC: job-updates
+      KAFKA_GROUP_ID: archive-workers
+      STORAGE_TYPE: local
+      LOCAL_SEGMENTS_PATH: /data/segments
+      LOCAL_ARCHIVE_PATH: /data/archive
+      WORK_DIR: /tmp/archive-work
+      POSTGRES_HOST: postgres
+      POSTGRES_DATABASE: absolvid
+      POSTGRES_USER: absolvid
+      POSTGRES_PASSWORD: absolvid
+      SEGMENT_DURATION_S: "5"
+      FFMPEG_CMD: ffmpeg
+    volumes:
+      - segments-data:/data/segments:ro
+      - archive-data:/data/archive
+    networks: [absolvid]
+    ports:
+      - "3002:3002"
+    restart: unless-stopped
+    # Two replicas to demonstrate HA (compose v2 scale)
+    deploy:
+      replicas: 2
+
+  api-gateway:
+    build:
+      context: ./services/api-gateway
+      dockerfile: Dockerfile
+    depends_on:
+      kafka:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      PORT: "3000"
+      KAFKA_BROKERS: kafka:9092
+      KAFKA_REQUESTS_TOPIC: archive-requests
+      KAFKA_UPDATES_TOPIC: job-updates
+      POSTGRES_HOST: postgres
+      POSTGRES_DATABASE: absolvid
+      POSTGRES_USER: absolvid
+      POSTGRES_PASSWORD: absolvid
+      K8S_NAMESPACE: absolvid
+    networks: [absolvid]
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./services/frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: ""
+    networks: [absolvid]
+    ports:
+      - "8080:80"
+    restart: unless-stopped
