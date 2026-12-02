@@ -32,6 +32,11 @@ terraform {
 
 # ── kind cluster ──────────────────────────────────────────────────────────
 resource "null_resource" "kind_cluster" {
+  # destroy-time provisioners may only reference self, so the name is kept in triggers
+  triggers = {
+    cluster_name = var.cluster_name
+  }
+
   provisioner "local-exec" {
     command = <<-CMD
       kind get clusters | grep -q ${var.cluster_name} \
@@ -44,7 +49,7 @@ resource "null_resource" "kind_cluster" {
 
   provisioner "local-exec" {
     when    = destroy
-    command = "kind delete cluster --name ${var.cluster_name} || true"
+    command = "kind delete cluster --name ${self.triggers.cluster_name} || true"
   }
 }
 
@@ -59,11 +64,6 @@ resource "null_resource" "kubeconfig_update" {
 provider "kubernetes" {
   config_path    = "~/.kube/config"
   config_context = "kind-${var.cluster_name}"
-
-  # wait for cluster to be ready
-  experiments {
-    manifest_resource = true
-  }
 }
 
 # ── namespace ─────────────────────────────────────────────────────────────

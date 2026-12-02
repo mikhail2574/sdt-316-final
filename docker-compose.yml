@@ -1,5 +1,7 @@
 # AbsolvID — local dev stack
-# Usage: docker compose up --build
+# Usage:
+#   docker compose up -d kafka postgres        # инфраструктура
+#   docker compose up --build                  # полный стек
 
 networks:
   absolvid:
@@ -7,43 +9,35 @@ networks:
 
 volumes:
   postgres-data:
-  minio-data:
   segments-data:
   archive-data:
   kafka-data:
-  zookeeper-data:
 
 services:
-  # ── infrastructure ──────────────────────────────────────────────────────
-  zookeeper:
-    image: bitnami/zookeeper:3.9
-    environment:
-      ALLOW_ANONYMOUS_LOGIN: "yes"
-    volumes:
-      - zookeeper-data:/bitnami/zookeeper
-    networks: [absolvid]
-    healthcheck:
-      test: ["CMD", "zkServer.sh", "status"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
+  # ── infrastructure ────────────────────────────────────────────────────────
   kafka:
-    image: bitnami/kafka:3.6
-    depends_on:
-      zookeeper:
-        condition: service_healthy
+    image: apache/kafka:3.7.0
     environment:
-      KAFKA_CFG_ZOOKEEPER_CONNECT: zookeeper:2181
-      KAFKA_CFG_LISTENERS: PLAINTEXT://:9092
-      KAFKA_CFG_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
-      KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE: "true"
-      ALLOW_PLAINTEXT_LISTENER: "yes"
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093,EXTERNAL://0.0.0.0:9094
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:9094
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
     volumes:
-      - kafka-data:/bitnami/kafka
+      - kafka-data:/var/lib/kafka/data
     networks: [absolvid]
+    ports:
+      - "9094:9094"   # host → kafka (dev mode: KAFKA_BROKERS=localhost:9094)
     healthcheck:
-      test: ["CMD", "kafka-topics.sh", "--bootstrap-server", "localhost:9092", "--list"]
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list || exit 1"]
       interval: 15s
       timeout: 10s
       retries: 10
@@ -58,45 +52,15 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql/data
     networks: [absolvid]
+    ports:
+      - "5432:5432"   # host → postgres (psql, pgAdmin, dev mode)
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U absolvid"]
       interval: 10s
       timeout: 5s
       retries: 5
 
-  minio:
-    image: minio/minio:latest
-    command: server /data --console-address ":9001"
-    environment:
-      MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minioadmin123
-    volumes:
-      - minio-data:/data
-    ports:
-      - "9000:9000"
-      - "9001:9001"
-    networks: [absolvid]
-    healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  # Create MinIO bucket on startup
-  minio-init:
-    image: minio/mc:latest
-    depends_on:
-      minio:
-        condition: service_healthy
-    entrypoint: >
-      /bin/sh -c "
-        mc alias set local http://minio:9000 minioadmin minioadmin123 &&
-        mc mb --ignore-existing local/absolvid &&
-        echo 'Bucket ready'
-      "
-    networks: [absolvid]
-
-  # ── application services ─────────────────────────────────────────────────
+  # ── application services ──────────────────────────────────────────────────
   stream-simulator:
     build:
       context: ./services/stream-simulator
@@ -152,7 +116,6 @@ services:
     ports:
       - "3002:3002"
     restart: unless-stopped
-    # Two replicas to demonstrate HA (compose v2 scale)
     deploy:
       replicas: 2
 

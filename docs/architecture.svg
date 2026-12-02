@@ -1,0 +1,197 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 770" width="1200" height="770" font-family="Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 L3,5 Z" fill="#000"/>
+    </marker>
+  </defs>
+  <style>
+    .t  { font-size: 12px; font-weight: bold; fill: #000; text-anchor: middle; }
+    .d  { font-size: 10.5px; fill: #333; text-anchor: middle; }
+    .s  { font-size: 9.5px; fill: #666; text-anchor: middle; }
+    .gl { font-size: 12px; font-weight: bold; fill: #333; }
+    .e  { fill: none; stroke: #000; stroke-width: 1.2; marker-end: url(#a); }
+    .k  { stroke-dasharray: 6 4; }
+    .l  { font-size: 10.5px; fill: #000; stroke: #fff; stroke-width: 4px; paint-order: stroke; stroke-linejoin: round; }
+  </style>
+
+  <rect width="1200" height="770" fill="#ffffff"/>
+
+  <!-- ===== Containers ===== -->
+  <rect x="20" y="100" width="210" height="490" fill="#fafafa" stroke="#999" stroke-dasharray="8 4"/>
+  <text class="gl" x="32" y="120">CI/CD + IaC</text>
+
+  <rect x="260" y="100" width="925" height="655" fill="#f5f9ff" stroke="#6c8ebf" stroke-width="1.5" stroke-dasharray="8 4"/>
+  <text class="gl" x="1175" y="120" text-anchor="end" fill="#3a5a8c">kind cluster «absolvid»</text>
+
+  <rect x="280" y="130" width="725" height="610" fill="#ffffff" stroke="#999" stroke-dasharray="4 3"/>
+  <text class="gl" x="292" y="148" style="font-size:11px">namespace: absolvid</text>
+
+  <rect x="320" y="295" width="640" height="100" rx="6" fill="#ffe6cc" stroke="#d79b00"/>
+  <text class="gl" x="332" y="313" style="font-size:11.5px">Kafka · KRaft · 1 broker</text>
+
+  <rect x="480" y="450" width="480" height="160" rx="6" fill="#f3faf1" stroke="#82b366" stroke-dasharray="6 3"/>
+  <text class="gl" x="492" y="602" style="font-size:11px">archive-worker · Deployment ×2 · PDB minAvailable: 1 · 1 pod per node</text>
+
+  <!-- ===== CI/CD column ===== -->
+  <rect x="40" y="24" width="170" height="50" rx="6" fill="#e1d5e7" stroke="#9673a6"/>
+  <text class="t" x="125" y="45">Developer</text>
+  <text class="d" x="125" y="62">git push</text>
+
+  <rect x="40" y="140" width="170" height="50" rx="6" fill="#f5f5f5" stroke="#666"/>
+  <text class="t" x="125" y="161">GitHub repository</text>
+  <text class="d" x="125" y="178">main, feat/**</text>
+
+  <rect x="40" y="230" width="170" height="110" rx="6" fill="#fff2cc" stroke="#d6b656"/>
+  <text class="t" x="125" y="250">GitHub Actions CI</text>
+  <text class="d" x="125" y="268">lint · tsc --noEmit</text>
+  <text class="d" x="125" y="284">test · Jest / Vitest (76)</text>
+  <text class="d" x="125" y="300">validate · kubeconform</text>
+  <text class="d" x="125" y="316">validate · terraform</text>
+  <text class="d" x="125" y="332">build &amp; push (main)</text>
+
+  <rect x="40" y="380" width="170" height="50" rx="6" fill="#fff2cc" stroke="#d6b656"/>
+  <text class="t" x="125" y="401">GHCR</text>
+  <text class="d" x="125" y="418">absolvid-* : sha, latest</text>
+
+  <rect x="40" y="470" width="170" height="95" rx="6" fill="#e1d5e7" stroke="#9673a6"/>
+  <text class="t" x="125" y="490">Terraform</text>
+  <text class="d" x="125" y="508">kind cluster (null_resource)</text>
+  <text class="d" x="125" y="524">namespace · ConfigMap</text>
+  <text class="d" x="125" y="540">Secret · 3 PVCs</text>
+  <text class="d" x="125" y="556">plan → No changes</text>
+
+  <!-- ===== Browser ===== -->
+  <rect x="620" y="20" width="180" height="56" rx="6" fill="#f5f5f5" stroke="#666"/>
+  <text class="t" x="710" y="42">Browser</text>
+  <text class="d" x="710" y="60">React SPA · operator</text>
+
+  <!-- ===== Presentation tier ===== -->
+  <rect x="320" y="170" width="200" height="75" rx="6" fill="#dae8fc" stroke="#6c8ebf"/>
+  <text class="t" x="420" y="192">frontend</text>
+  <text class="d" x="420" y="210">Deployment ×2 · nginx</text>
+  <text class="d" x="420" y="227">NodePort :30080</text>
+
+  <rect x="600" y="170" width="220" height="75" rx="6" fill="#dae8fc" stroke="#6c8ebf"/>
+  <text class="t" x="710" y="192">api-gateway</text>
+  <text class="d" x="710" y="210">Deployment ×2 · Express</text>
+  <text class="d" x="710" y="227">REST + SSE · NodePort :30000</text>
+
+  <!-- ===== Kafka topics ===== -->
+  <rect x="340" y="330" width="160" height="46" rx="4" fill="#ffffff" stroke="#d79b00"/>
+  <text class="s" x="420" y="347">topic</text>
+  <text class="t" x="420" y="364" style="font-size:11.5px">stream-segments</text>
+
+  <rect x="550" y="330" width="170" height="46" rx="4" fill="#ffffff" stroke="#d79b00"/>
+  <text class="s" x="635" y="347">topic</text>
+  <text class="t" x="635" y="364" style="font-size:11.5px">archive-requests</text>
+
+  <rect x="770" y="330" width="170" height="46" rx="4" fill="#ffffff" stroke="#d79b00"/>
+  <text class="s" x="855" y="347">topic</text>
+  <text class="t" x="855" y="364" style="font-size:11.5px">job-updates</text>
+
+  <!-- ===== Processing tier ===== -->
+  <rect x="300" y="478" width="160" height="100" rx="6" fill="#d5e8d4" stroke="#82b366"/>
+  <text class="t" x="380" y="500">stream-simulator</text>
+  <text class="d" x="380" y="518">Deployment ×1</text>
+  <text class="d" x="380" y="534">ffmpeg lavfi → .ts</text>
+  <text class="d" x="380" y="550">3 cameras · every 30 s</text>
+
+  <rect x="500" y="478" width="205" height="100" rx="6" fill="#d5e8d4" stroke="#82b366"/>
+  <text class="t" x="602" y="500">archive-worker pod A</text>
+  <text class="d" x="602" y="518">node: worker · zone-a</text>
+  <text class="d" x="602" y="534">Kafka consumer</text>
+  <text class="d" x="602" y="550">ffmpeg concat .ts → .mp4</text>
+
+  <rect x="740" y="478" width="205" height="100" rx="6" fill="#d5e8d4" stroke="#82b366"/>
+  <text class="t" x="842" y="500">archive-worker pod B</text>
+  <text class="d" x="842" y="518">node: worker2 · zone-b</text>
+  <text class="d" x="842" y="534">Kafka consumer</text>
+  <text class="d" x="842" y="550">ffmpeg concat .ts → .mp4</text>
+
+  <!-- ===== Data tier ===== -->
+  <rect x="300" y="650" width="160" height="55" rx="4" fill="#f5f5f5" stroke="#666"/>
+  <text class="t" x="380" y="672">segments-pvc</text>
+  <text class="d" x="380" y="690">RWX · 2 Gi · .ts files</text>
+
+  <rect x="500" y="650" width="160" height="55" rx="4" fill="#f5f5f5" stroke="#666"/>
+  <text class="t" x="580" y="672">archive-pvc</text>
+  <text class="d" x="580" y="690">RWX · 5 Gi · .mp4 files</text>
+
+  <path d="M700,650 a75,10 0 0,1 150,0 V705 a75,10 0 0,1 -150,0 Z" fill="#e1d5e7" stroke="#9673a6"/>
+  <path d="M700,650 a75,10 0 0,0 150,0" fill="none" stroke="#9673a6"/>
+  <text class="t" x="775" y="676">PostgreSQL 16</text>
+  <text class="d" x="775" y="691">archive_jobs</text>
+  <text class="d" x="775" y="705">archived_videos</text>
+
+  <rect x="880" y="650" width="110" height="55" rx="4" fill="#f5f5f5" stroke="#666"/>
+  <text class="t" x="935" y="672">postgres-pvc</text>
+  <text class="d" x="935" y="690">RWO · 2 Gi</text>
+
+  <!-- ===== Right column ===== -->
+  <rect x="1025" y="180" width="145" height="80" rx="6" fill="#f5f5f5" stroke="#666"/>
+  <text class="t" x="1097" y="202">Kubernetes API</text>
+  <text class="d" x="1097" y="220">control-plane</text>
+  <text class="d" x="1097" y="236">RBAC: api-gateway-sa</text>
+  <text class="d" x="1097" y="252">list / delete pods</text>
+
+  <rect x="1025" y="300" width="145" height="95" rx="6" fill="#ffffff" stroke="#666"/>
+  <text class="t" x="1097" y="320">Nodes (kind)</text>
+  <text class="d" x="1097" y="340">control-plane</text>
+  <text class="d" x="1097" y="358">worker · zone-a</text>
+  <text class="d" x="1097" y="376">worker2 · zone-b</text>
+
+  <rect x="1025" y="420" width="145" height="80" rx="6" fill="#ffffff" stroke="#666"/>
+  <text class="t" x="1097" y="440">Legend</text>
+  <line x1="1037" y1="460" x2="1072" y2="460" stroke="#000" stroke-width="1.2"/>
+  <text x="1078" y="464" style="font-size:10px">HTTP / files / SQL</text>
+  <line x1="1037" y1="482" x2="1072" y2="482" stroke="#000" stroke-width="1.2" stroke-dasharray="6 4"/>
+  <text x="1078" y="486" style="font-size:10px">Kafka (async)</text>
+
+  <!-- ===== Edges: CI/CD ===== -->
+  <path class="e" d="M125,74 V140"/>
+  <text class="l" x="131" y="92">git push</text>
+  <path class="e" d="M125,190 V230"/>
+  <text class="l" x="131" y="214">on push / PR</text>
+  <path class="e" d="M125,340 V380"/>
+  <text class="l" x="131" y="364">push images</text>
+  <path class="e" d="M210,405 H260"/>
+  <text class="l" x="235" y="398" text-anchor="middle">images</text>
+  <path class="e" d="M210,515 H260"/>
+  <text class="l" x="235" y="508" text-anchor="middle">apply</text>
+
+  <!-- ===== Edges: browser ===== -->
+  <path class="e" d="M650,76 V112 H420 V170"/>
+  <text class="l" x="535" y="108" text-anchor="middle">HTTP :30080</text>
+  <path class="e" d="M760,76 V170" style="marker-start:url(#a)"/>
+  <text class="l" x="766" y="96">REST + SSE</text>
+
+  <!-- ===== Edges: api-gateway ===== -->
+  <path class="e" d="M820,205 H1025"/>
+  <text class="l" x="922" y="199" text-anchor="middle">DELETE pod (chaos)</text>
+  <path class="e k" d="M640,245 V330"/>
+  <text class="l" x="634" y="288" text-anchor="end">publish</text>
+  <path class="e k" d="M855,330 V268 H790 V245"/>
+  <text class="l" x="861" y="288">consume → SSE</text>
+  <path class="e" d="M820,230 H985 V625 H825 V643"/>
+  <text class="l" x="979" y="436" text-anchor="end">SQL reads</text>
+
+  <!-- ===== Edges: Kafka ↔ workers ===== -->
+  <path class="e k" d="M420,478 V376"/>
+  <text class="l" x="426" y="432">publish</text>
+  <path class="e k" d="M635,376 V425 H602 V478"/>
+  <path class="e k" d="M635,425 H842 V478"/>
+  <text class="l" x="740" y="419" text-anchor="middle">consumer group: archive-workers</text>
+  <path class="e k" d="M915,478 V376"/>
+  <text class="l" x="909" y="444" text-anchor="end">job status</text>
+
+  <!-- ===== Edges: storage ===== -->
+  <path class="e" d="M380,578 V650"/>
+  <text class="l" x="374" y="620" text-anchor="end">write .ts</text>
+  <path class="e" d="M520,610 V630 H440 V650"/>
+  <text class="l" x="480" y="624" text-anchor="middle">read .ts</text>
+  <path class="e" d="M580,610 V650"/>
+  <text class="l" x="586" y="634">write .mp4</text>
+  <path class="e" d="M775,610 V641"/>
+  <text class="l" x="769" y="630" text-anchor="end">INSERT</text>
+  <path class="e" d="M850,677 H880"/>
+</svg>

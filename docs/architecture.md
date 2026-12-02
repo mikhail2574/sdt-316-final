@@ -1,6 +1,10 @@
 # Architecture — AbsolvID
 
-## Component diagram
+![Architecture diagram](architecture.png)
+
+Editable source: [`architecture.drawio`](architecture.drawio) (open in draw.io / diagrams.net).
+
+## Component diagram (text)
 
 ```
 ╔═══════════════════════════════════════════════════════════════╗

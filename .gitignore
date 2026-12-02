@@ -37,3 +37,7 @@ coverage/
 data/
 *.ts
 *.mp4
+# *.ts above targets MPEG-TS video segments; keep TypeScript sources tracked
+!services/*/src/**/*.ts
+!services/*/src/**/*.tsx
+!services/*/*.config.ts

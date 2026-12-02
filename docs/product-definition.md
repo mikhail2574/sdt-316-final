@@ -22,7 +22,7 @@ AbsolvID is a **video surveillance archive service** for small and medium busine
 | Entity | Description |
 |--------|-------------|
 | **Camera** | A logical video source (cam-1, cam-2, cam-3). In production: an IP camera; in this demo: simulated by ffmpeg. |
-| **Segment** | A short `.ts` file (~10 s) produced continuously by the stream-simulator. Stored on a shared volume. |
+| **Segment** | A short `.ts` file (5 s) produced continuously by the stream-simulator. Stored on a shared volume. |
 | **Archive Job** | A request to convert and package recent segments for a camera into one `.mp4`. Has a lifecycle: `PENDING → PROCESSING → CONVERTING → STORING → COMPLETED`. |
 | **Archived Video** | The finished `.mp4` file, referenced in PostgreSQL with its path, duration, and size. |
 | **Worker Pod** | A Kubernetes pod running the `archive-worker` service. Each job is processed by exactly one pod; the pod ID is recorded so we know which replica did the work. |

@@ -61,7 +61,7 @@ User clicks Archive
 ## Quick start — Docker Compose (no Kubernetes needed)
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/sdt-316-final
+git clone https://github.com/mikhail2574/sdt-316-final
 cd sdt-316-final
 docker compose up --build
 ```
@@ -70,10 +70,10 @@ docker compose up --build
 |---------|-----|
 | Frontend UI | http://localhost:8080 |
 | API Gateway | http://localhost:3000 |
-| MinIO console | http://localhost:9001 (minioadmin / minioadmin123) |
 
 > The stream-simulator starts generating `.ts` segments every 30 s automatically.  
-> Click **Archive** on any stream card to trigger the full pipeline.
+> Click **Archive** on any stream card to trigger the full pipeline.  
+> Storage: local filesystem (segments PVC + archive PVC). No MinIO required.
 
 ---
 
@@ -113,20 +113,20 @@ Outputs:
 
 ### Step 2 — Build and push images
 
-If you want to use your own registry (replace `YOUR_USERNAME`):
+Build and push to GHCR (CI does this automatically on `main`):
 
 ```bash
 # Build all four images
-docker build -t ghcr.io/YOUR_USERNAME/absolvid-stream-simulator:latest services/stream-simulator
-docker build -t ghcr.io/YOUR_USERNAME/absolvid-archive-worker:latest   services/archive-worker
-docker build -t ghcr.io/YOUR_USERNAME/absolvid-api-gateway:latest      services/api-gateway
-docker build -t ghcr.io/YOUR_USERNAME/absolvid-frontend:latest         services/frontend
+docker build -t ghcr.io/mikhail2574/absolvid-stream-simulator:latest services/stream-simulator
+docker build -t ghcr.io/mikhail2574/absolvid-archive-worker:latest   services/archive-worker
+docker build -t ghcr.io/mikhail2574/absolvid-api-gateway:latest      services/api-gateway
+docker build -t ghcr.io/mikhail2574/absolvid-frontend:latest         services/frontend
 
 # Push (requires: echo $CR_PAT | docker login ghcr.io -u USERNAME --password-stdin)
-docker push ghcr.io/YOUR_USERNAME/absolvid-stream-simulator:latest
-docker push ghcr.io/YOUR_USERNAME/absolvid-archive-worker:latest
-docker push ghcr.io/YOUR_USERNAME/absolvid-api-gateway:latest
-docker push ghcr.io/YOUR_USERNAME/absolvid-frontend:latest
+docker push ghcr.io/mikhail2574/absolvid-stream-simulator:latest
+docker push ghcr.io/mikhail2574/absolvid-archive-worker:latest
+docker push ghcr.io/mikhail2574/absolvid-api-gateway:latest
+docker push ghcr.io/mikhail2574/absolvid-frontend:latest
 ```
 
 Or load directly into kind (no push needed):
@@ -143,7 +143,7 @@ done
 
 ```bash
 # Patch image references if using GHCR
-sed -i 's|GITHUB_USER|YOUR_USERNAME|g' k8s/*.yaml
+sed -i 's|GITHUB_USER|mikhail2574|g' k8s/*.yaml
 
 kubectl apply -f k8s/
 kubectl rollout status deployment -n absolvid --timeout=120s
@@ -164,7 +164,7 @@ Open http://localhost:8080
 cd terraform && terraform destroy -auto-approve
 ```
 
-Output excerpt saved to `docs/terraform-destroy.txt` for the write-up.
+The `plan` and `destroy` evidence is in [`docs/write-up.md`](docs/write-up.md).
 
 ---
 
@@ -182,7 +182,7 @@ Output excerpt saved to `docs/terraform-destroy.txt` for the write-up.
 
 Images are only pushed on `main`, so PRs only lint and test — cheaper and faster.
 
-**Red run example:** a type error in `api-gateway/src/server.ts` will fail the lint job and block build.
+Red and green runs are in [`docs/write-up.md`](docs/write-up.md).
 
 ---
 
@@ -196,40 +196,12 @@ Images are only pushed on `main`, so PRs only lint and test — cheaper and fast
 3. Click **💀 Kill Pod** while the job is running.
 4. Watch:
    - The killed pod disappears from the pod list in the UI.
-   - Kubernetes schedules a replacement within ~10 s.
+   - Kubernetes schedules a replacement pod automatically.
    - The surviving replica re-takes the Kafka message (consumer group rebalance).
    - The job completes on the surviving pod.
 5. `PodDisruptionBudget` (`k8s/10-pdb.yaml`) guarantees `minAvailable: 1` during node drains.
 
-**Gap timing:** in testing, the pod was replaced in 8–15 seconds. No request was dropped because the api-gateway still served the SSE stream from its own replica.
-
----
-
-## Single points of failure (honest limitations)
-
-| Component | Why it's a SPOF | Mitigation in scope |
-|-----------|----------------|---------------------|
-| Kafka (single broker) | If it restarts, in-flight messages may be lost | In production: use Strimzi operator with 3 brokers + replication |
-| PostgreSQL (single node) | No read replica, no automatic failover | In production: Patroni or managed RDS |
-| `segments-pvc` with `ReadWriteMany` | kind's default StorageClass doesn't support RWX; demo uses emptyDir hack | In production: NFS or CephFS |
-| stream-simulator (1 replica) | Only one camera source; if it crashes, no new segments | Low business impact — archive still works on existing segments |
-
----
-
-## Cost estimate (cloud equivalent, monthly)
-
-If this ran on AWS 24/7:
-
-| Resource | Type | Cost/mo |
-|----------|------|---------|
-| EKS cluster | t3.medium × 2 worker nodes | ~$140 |
-| RDS PostgreSQL | db.t3.micro Multi-AZ | ~$30 |
-| MSK Kafka | kafka.t3.small single-AZ | ~$45 |
-| ALB load balancer | — | ~$18 |
-| EBS storage (PVCs) | gp3 10 GB | ~$1 |
-| **Total** | | **~$234/mo** |
-
-**First cut to make:** replace MSK with a single-broker Kafka on the same EC2 node — saves ~$45/mo and is acceptable for a low-traffic system. Second cut: use `t3.small` nodes and reduce to 1 replica during off-hours.
+Measured timings, single points of failure and the cost estimate are in [`docs/write-up.md`](docs/write-up.md).
 
 ---
 

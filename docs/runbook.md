@@ -19,7 +19,7 @@ docker info         # daemon running
 
 ```bash
 # 1. Clone
-git clone https://github.com/YOUR_USERNAME/sdt-316-final && cd sdt-316-final
+git clone https://github.com/mikhail2574/sdt-316-final && cd sdt-316-final
 
 # 2. Provision infrastructure
 cd terraform && terraform init && terraform apply -auto-approve && cd ..
@@ -107,11 +107,7 @@ kubectl exec -n absolvid deploy/kafka -- \
   kafka-topics.sh --bootstrap-server localhost:9092 --list
 ```
 
-Should list `stream-segments`, `archive-requests`, `job-updates`. If command hangs — Kafka is not ready. Check Zookeeper:
-
-```bash
-kubectl logs -n absolvid deploy/zookeeper --tail=30
-```
+Should list `stream-segments`, `archive-requests`, `job-updates`. If command hangs — Kafka is not ready (KRaft mode, no ZooKeeper).
 
 Restart Kafka if needed:
 
