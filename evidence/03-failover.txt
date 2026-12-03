@@ -1,0 +1,37 @@
+﻿# Failover: Chaos Monkey deletes one archive-worker pod while archive requests keep arriving every ~3.5 s
+# Captured 2026-12-03 00:11, kind cluster 'absolvid', 2 replicas (one per worker node)
+
+t=  0.0s  before: 69j64[Running,Ready] lnt2r[Running,Ready]
+t=  0,6s  POST /api/chaos/kill-pod -> {"killed":"archive-worker-c46f6dd9c-69j64","message":"Pod archive-worker-c46f6dd9c-69j64 deleted — Kubernetes will restart it"}
+t=  0,6s  pods: 69j64[Running,Terminating,Ready] hz4v6[Pending] lnt2r[Running,Ready]
+t=  2,0s  pods: 69j64[Running,Terminating,Ready] hz4v6[Running] lnt2r[Running,Ready]
+t=  5,6s  pods: hz4v6[Running] lnt2r[Running,Ready]
+t= 23,4s  pods: hz4v6[Running,Ready] lnt2r[Running,Ready]
+
+Archive requests sent during the failover window:
+sent_at  camera  status     wait_s  worker_pod
+   0,6s  cam-1   COMPLETED     0,6  archive-worker-c46f6dd9c-lnt2r
+   4,4s  cam-2   COMPLETED     2,3  archive-worker-c46f6dd9c-hz4v6
+   7,9s  cam-3   COMPLETED     0,3  archive-worker-c46f6dd9c-lnt2r
+  11,5s  cam-1   COMPLETED     0,3  archive-worker-c46f6dd9c-hz4v6
+  15,1s  cam-2   COMPLETED     0,3  archive-worker-c46f6dd9c-lnt2r
+  18,6s  cam-3   COMPLETED     0,3  archive-worker-c46f6dd9c-hz4v6
+  22,2s  cam-1   COMPLETED     0,3  archive-worker-c46f6dd9c-lnt2r
+  25,7s  cam-2   COMPLETED     0,3  archive-worker-c46f6dd9c-hz4v6
+  29,2s  cam-3   COMPLETED     0,3  archive-worker-c46f6dd9c-lnt2r
+  32,7s  cam-1   COMPLETED     0,3  archive-worker-c46f6dd9c-lnt2r
+  36,3s  cam-2   COMPLETED     0,3  archive-worker-c46f6dd9c-hz4v6
+  39,9s  cam-3   COMPLETED     0,3  archive-worker-c46f6dd9c-hz4v6
+  43,4s  cam-1   COMPLETED     0,3  archive-worker-c46f6dd9c-hz4v6
+  47,0s  cam-2   COMPLETED     0,3  archive-worker-c46f6dd9c-lnt2r
+  50,5s  cam-3   COMPLETED     0,3  archive-worker-c46f6dd9c-lnt2r
+  54,1s  cam-1   COMPLETED     0,3  archive-worker-c46f6dd9c-hz4v6
+  57,6s  cam-2   COMPLETED     0,3  archive-worker-c46f6dd9c-hz4v6
+  61,2s  cam-3   COMPLETED     0,3  archive-worker-c46f6dd9c-hz4v6
+  64,7s  cam-1   COMPLETED     0,3  archive-worker-c46f6dd9c-hz4v6
+  68,3s  cam-2   COMPLETED     0,3  archive-worker-c46f6dd9c-lnt2r
+
+Last log lines of the killed pod (archive-worker-c46f6dd9c-69j64):
+  [worker] SIGTERM: leaving consumer group
+  {"level":"INFO","timestamp":"2026-12-02T23:11:40.896Z","logger":"kafkajs","message":"[Runner] consumer not running, exiting","groupId":"archive-workers","memberId":"archive-worker-archive-worker-c46f6dd9c-69j64-dbed8c9c-ab2a-4132-8a6a-324954a51852"}
+  {"level":"INFO","timestamp":"2026-12-02T23:11:40.907Z","logger":"kafkajs","message":"[Consumer] Stopped","groupId":"archive-workers"}

@@ -1,0 +1,65 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: stream-simulator
+  namespace: absolvid
+  labels: { app: stream-simulator }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }   # one recorder per camera at a time
+  selector:
+    matchLabels: { app: stream-simulator }
+  template:
+    metadata:
+      labels: { app: stream-simulator }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        fsGroup: 1001
+      # hostPath volumes ignore fsGroup; open the shared folder for the non-root app user
+      initContainers:
+        - name: volume-permissions
+          image: absolvid-stream-simulator:local
+          imagePullPolicy: Never
+          command: ["sh", "-c", "chmod 0777 /data/segments || true"]
+          securityContext: { runAsUser: 0, runAsNonRoot: false }
+          volumeMounts:
+            - { name: segments, mountPath: /data/segments }
+      containers:
+        - name: stream-simulator
+          image: absolvid-stream-simulator:local   # built locally and loaded with `kind load docker-image`
+          imagePullPolicy: Never
+          ports:
+            - { containerPort: 3001 }
+          envFrom:
+            - configMapRef: { name: absolvid-config }
+          env:
+            - { name: PORT, value: "3001" }
+          volumeMounts:
+            - { name: segments, mountPath: /data/segments }
+          resources:
+            requests: { cpu: 300m, memory: 192Mi }
+            limits:   { cpu: 1500m, memory: 512Mi }
+          livenessProbe:
+            httpGet: { path: /health, port: 3001 }
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet: { path: /ready, port: 3001 }
+            initialDelaySeconds: 3
+            periodSeconds: 5
+      volumes:
+        - name: segments
+          persistentVolumeClaim: { claimName: segments-pvc }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: stream-simulator
+  namespace: absolvid
+spec:
+  selector: { app: stream-simulator }
+  ports:
+    - { port: 3001, targetPort: 3001 }

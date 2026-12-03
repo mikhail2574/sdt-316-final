@@ -1,0 +1,177 @@
+﻿<mxfile host="app.diagrams.net">
+  <diagram id="absolvid" name="AbsolvID Architecture">
+    <mxGraphModel dx="1200" dy="770" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1200" pageHeight="770" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+
+        <!-- containers -->
+        <mxCell id="c_ci" value="CI/CD + IaC" style="rounded=0;whiteSpace=wrap;html=1;dashed=1;fillColor=#fafafa;strokeColor=#999999;verticalAlign=top;align=left;spacingLeft=10;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="20" y="100" width="210" height="490" as="geometry"/>
+        </mxCell>
+        <mxCell id="c_cluster" value="kind cluster «absolvid»" style="rounded=0;whiteSpace=wrap;html=1;dashed=1;fillColor=#f5f9ff;strokeColor=#6c8ebf;strokeWidth=1.5;verticalAlign=top;align=right;spacingRight=10;fontStyle=1;fontColor=#3a5a8c;" vertex="1" parent="1">
+          <mxGeometry x="260" y="100" width="925" height="655" as="geometry"/>
+        </mxCell>
+        <mxCell id="c_ns" value="namespace: absolvid" style="rounded=0;whiteSpace=wrap;html=1;dashed=1;fillColor=#ffffff;strokeColor=#999999;verticalAlign=top;align=left;spacingLeft=10;fontStyle=1;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="280" y="130" width="725" height="610" as="geometry"/>
+        </mxCell>
+        <mxCell id="c_kafka" value="Kafka · KRaft · 1 broker" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;verticalAlign=top;align=left;spacingLeft=10;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="320" y="295" width="640" height="100" as="geometry"/>
+        </mxCell>
+        <mxCell id="c_aw" value="archive-worker · Deployment ×2 · PDB minAvailable: 1 · 1 pod per node" style="rounded=1;arcSize=4;whiteSpace=wrap;html=1;dashed=1;fillColor=#f3faf1;strokeColor=#82b366;verticalAlign=bottom;align=left;spacingLeft=10;fontStyle=1;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="480" y="450" width="480" height="160" as="geometry"/>
+        </mxCell>
+
+        <!-- CI/CD -->
+        <mxCell id="dev" value="&lt;b&gt;Developer&lt;/b&gt;&lt;br&gt;git push" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="1">
+          <mxGeometry x="40" y="24" width="170" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="repo" value="&lt;b&gt;GitHub repository&lt;/b&gt;&lt;br&gt;main, feat/**" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="40" y="140" width="170" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="ci" value="&lt;b&gt;GitHub Actions CI&lt;/b&gt;&lt;br&gt;lint · tsc --noEmit&lt;br&gt;test · Jest / Vitest (79)&lt;br&gt;validate · kubeconform&lt;br&gt;validate · terraform&lt;br&gt;build &amp;amp; push (main)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="40" y="230" width="170" height="110" as="geometry"/>
+        </mxCell>
+        <mxCell id="ghcr" value="&lt;b&gt;GHCR&lt;/b&gt;&lt;br&gt;absolvid-* : sha, latest" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="40" y="380" width="170" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="tf" value="&lt;b&gt;Terraform&lt;/b&gt;&lt;br&gt;kind cluster (null_resource)&lt;br&gt;namespace · ConfigMap&lt;br&gt;Secret · 3 PVCs&lt;br&gt;plan → No changes" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="40" y="470" width="170" height="95" as="geometry"/>
+        </mxCell>
+
+        <!-- browser + presentation -->
+        <mxCell id="browser" value="&lt;b&gt;Browser&lt;/b&gt;&lt;br&gt;React SPA · operator" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="620" y="20" width="180" height="56" as="geometry"/>
+        </mxCell>
+        <mxCell id="fe" value="&lt;b&gt;frontend&lt;/b&gt;&lt;br&gt;Deployment ×2 · nginx&lt;br&gt;UI · /api proxy · /media" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="320" y="170" width="200" height="75" as="geometry"/>
+        </mxCell>
+        <mxCell id="api" value="&lt;b&gt;api-gateway&lt;/b&gt;&lt;br&gt;Deployment ×2 · Express&lt;br&gt;REST + SSE · internal only" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="600" y="170" width="220" height="75" as="geometry"/>
+        </mxCell>
+
+        <!-- kafka topics -->
+        <mxCell id="t_req" value="&lt;font color=&quot;#666666&quot; style=&quot;font-size:9px&quot;&gt;topic&lt;/font&gt;&lt;br&gt;&lt;b&gt;archive-requests&lt;/b&gt;" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#d79b00;" vertex="1" parent="1">
+          <mxGeometry x="550" y="330" width="170" height="46" as="geometry"/>
+        </mxCell>
+        <mxCell id="t_upd" value="&lt;font color=&quot;#666666&quot; style=&quot;font-size:9px&quot;&gt;topic&lt;/font&gt;&lt;br&gt;&lt;b&gt;job-updates&lt;/b&gt;" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#d79b00;" vertex="1" parent="1">
+          <mxGeometry x="770" y="330" width="170" height="46" as="geometry"/>
+        </mxCell>
+
+        <!-- processing -->
+        <mxCell id="sim" value="&lt;b&gt;stream-simulator&lt;/b&gt;&lt;br&gt;Deployment ×1&lt;br&gt;ffmpeg → live HLS&lt;br&gt;3 cameras · 4 s segments" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="300" y="478" width="160" height="100" as="geometry"/>
+        </mxCell>
+        <mxCell id="podA" value="&lt;b&gt;archive-worker pod A&lt;/b&gt;&lt;br&gt;node: worker · zone-a&lt;br&gt;Kafka consumer&lt;br&gt;ffmpeg concat .ts → .mp4" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="500" y="478" width="205" height="100" as="geometry"/>
+        </mxCell>
+        <mxCell id="podB" value="&lt;b&gt;archive-worker pod B&lt;/b&gt;&lt;br&gt;node: worker2 · zone-b&lt;br&gt;Kafka consumer&lt;br&gt;ffmpeg concat .ts → .mp4" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="740" y="478" width="205" height="100" as="geometry"/>
+        </mxCell>
+
+        <!-- data -->
+        <mxCell id="pvc_seg" value="&lt;b&gt;segments-pvc&lt;/b&gt;&lt;br&gt;RWX · 2 Gi · .ts files" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="300" y="650" width="160" height="55" as="geometry"/>
+        </mxCell>
+        <mxCell id="pvc_arc" value="&lt;b&gt;archive-pvc&lt;/b&gt;&lt;br&gt;RWX · 5 Gi · .mp4 files" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="500" y="650" width="160" height="55" as="geometry"/>
+        </mxCell>
+        <mxCell id="pg" value="&lt;b&gt;PostgreSQL 16&lt;/b&gt;&lt;br&gt;archive_jobs&lt;br&gt;archived_videos" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="1">
+          <mxGeometry x="700" y="640" width="150" height="75" as="geometry"/>
+        </mxCell>
+        <mxCell id="pvc_pg" value="&lt;b&gt;postgres-pvc&lt;/b&gt;&lt;br&gt;RWO · 2 Gi" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="880" y="650" width="110" height="55" as="geometry"/>
+        </mxCell>
+
+        <!-- right column -->
+        <mxCell id="k8s" value="&lt;b&gt;Kubernetes API&lt;/b&gt;&lt;br&gt;control-plane&lt;br&gt;RBAC: api-gateway-sa&lt;br&gt;list / delete pods" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1025" y="180" width="145" height="80" as="geometry"/>
+        </mxCell>
+        <mxCell id="nodes" value="&lt;b&gt;Nodes (kind)&lt;/b&gt;&lt;br&gt;control-plane&lt;br&gt;worker · zone-a&lt;br&gt;worker2 · zone-b" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#666666;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1025" y="300" width="145" height="95" as="geometry"/>
+        </mxCell>
+        <mxCell id="legend" value="&lt;b&gt;Legend&lt;/b&gt;&lt;br&gt;──── HTTP / files / SQL&lt;br&gt;- - - - Kafka (async)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#666666;fontSize=10;" vertex="1" parent="1">
+          <mxGeometry x="1025" y="420" width="145" height="80" as="geometry"/>
+        </mxCell>
+
+        <!-- edges: CI/CD -->
+        <mxCell id="e1" value="git push" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=classic;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="dev" target="repo">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e2" value="on push / PR" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=classic;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="repo" target="ci">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e3" value="push images" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=classic;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="ci" target="ghcr">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e4" value="images" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=classic;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.469;" edge="1" parent="1" source="ghcr" target="c_cluster">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e5" value="apply" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=classic;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.634;" edge="1" parent="1" source="tf" target="c_cluster">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <!-- edges: browser -->
+        <mxCell id="e6" value="http://localhost:8080" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=classic;labelBackgroundColor=#ffffff;exitX=0.167;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="browser" target="fe">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="650" y="112"/><mxPoint x="420" y="112"/></Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e7" value="/api" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=classic;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="fe" target="api"><mxGeometry relative="1" as="geometry"/></mxCell>
+
+        <!-- edges: api-gateway -->
+        <mxCell id="e8" value="DELETE pod (chaos)" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=classic;labelBackgroundColor=#ffffff;exitX=1;exitY=0.467;entryX=0;entryY=0.313;" edge="1" parent="1" source="api" target="k8s">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e9" value="publish" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=classic;dashed=1;labelBackgroundColor=#ffffff;exitX=0.182;exitY=1;entryX=0.529;entryY=0;" edge="1" parent="1" source="api" target="t_req">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e10" value="consume → SSE" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=classic;dashed=1;labelBackgroundColor=#ffffff;exitX=0.5;exitY=0;entryX=0.864;entryY=1;" edge="1" parent="1" source="t_upd" target="api">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="855" y="268"/><mxPoint x="790" y="268"/></Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e11" value="SQL reads" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=classic;labelBackgroundColor=#ffffff;exitX=1;exitY=0.8;entryX=0.833;entryY=0;" edge="1" parent="1" source="api" target="pg">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="985" y="230"/><mxPoint x="985" y="625"/><mxPoint x="825" y="625"/></Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- edges: kafka <-> workers -->
+        <mxCell id="e13" value="consumer group: archive-workers" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=classic;dashed=1;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="t_req" target="podA">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="635" y="425"/><mxPoint x="602" y="425"/></Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e14" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=classic;dashed=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="t_req" target="podB">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="635" y="425"/><mxPoint x="842" y="425"/></Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e15" value="job status" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=classic;dashed=1;labelBackgroundColor=#ffffff;exitX=0.854;exitY=0;entryX=0.853;entryY=1;" edge="1" parent="1" source="podB" target="t_upd">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <!-- edges: storage -->
+        <mxCell id="e16" value="write .ts" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=classic;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sim" target="pvc_seg">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e17" value="read .ts" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=classic;labelBackgroundColor=#ffffff;exitX=0.083;exitY=1;entryX=0.875;entryY=0;" edge="1" parent="1" source="c_aw" target="pvc_seg">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="520" y="630"/><mxPoint x="440" y="630"/></Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e18" value="write .mp4" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=classic;labelBackgroundColor=#ffffff;exitX=0.208;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="c_aw" target="pvc_arc">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e19" value="INSERT" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=classic;labelBackgroundColor=#ffffff;exitX=0.615;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="c_aw" target="pg">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e21" value="/media · live HLS + clips · read-only" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=classic;labelBackgroundColor=#ffffff;horizontal=0;exitX=0;exitY=0.5;entryX=0;entryY=0.6;" edge="1" parent="1" source="pvc_seg" target="fe"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="290" y="677"/><mxPoint x="290" y="215"/></Array></mxGeometry></mxCell>
+        <mxCell id="e20" value="" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=classic;" edge="1" parent="1" source="pg" target="pvc_pg">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

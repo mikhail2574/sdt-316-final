@@ -1,0 +1,362 @@
+﻿# Step 1: create the kind cluster (the kubernetes provider needs the cluster to exist first)
+> terraform apply -target=null_resource.kubeconfig_update -auto-approve
+
+null_resource.kind_cluster: Refreshing state... [id=7568665990551538266]
+
+Terraform used the selected providers to generate the following execution
+plan. Resource actions are indicated with the following symbols:
+  + create
+-/+ destroy and then create replacement
+
+Terraform will perform the following actions:
+
+  # null_resource.kind_cluster is tainted, so must be replaced
+-/+ resource "null_resource" "kind_cluster" {
+      ~ id       = "7568665990551538266" -> (known after apply)
+        # (1 unchanged attribute hidden)
+    }
+
+  # null_resource.kubeconfig_update will be created
+  + resource "null_resource" "kubeconfig_update" {
+      + id = (known after apply)
+    }
+
+Plan: 2 to add, 0 to change, 1 to destroy.
+null_resource.kind_cluster: Destroying... [id=7568665990551538266]
+null_resource.kind_cluster: Destruction complete after 0s
+null_resource.kind_cluster: Creating...
+null_resource.kind_cluster: Provisioning with 'local-exec'...
+null_resource.kind_cluster (local-exec): Executing: ["cmd" "/C" "kind create cluster --name absolvid --config ./kind-config.yaml --wait 180s"]
+null_resource.kind_cluster (local-exec): cgroup v1 is deprecated in Kubernetes and will not be supported in a future kind release, please upgrade to cgroup v2
+null_resource.kind_cluster (local-exec): Creating cluster "absolvid" ...
+null_resource.kind_cluster (local-exec):  • Ensuring node image (kindest/node:v1.37.0) 🖼️  ...
+null_resource.kind_cluster (local-exec):  ✓ Ensuring node image (kindest/node:v1.37.0) 🖼️
+null_resource.kind_cluster (local-exec):  • Preparing nodes 📦 📦 📦   ...
+null_resource.kind_cluster: Still creating... [00m10s elapsed]
+null_resource.kind_cluster (local-exec):  ✓ Preparing nodes 📦 📦 📦
+null_resource.kind_cluster (local-exec):  • Writing configuration 📜  ...
+null_resource.kind_cluster (local-exec):  ✓ Writing configuration 📜
+null_resource.kind_cluster (local-exec):  • Starting control-plane 🕹️  ...
+null_resource.kind_cluster: Still creating... [00m20s elapsed]
+null_resource.kind_cluster: Still creating... [00m30s elapsed]
+null_resource.kind_cluster (local-exec):  ✓ Starting control-plane 🕹️
+null_resource.kind_cluster (local-exec):  • Installing CNI 🔌  ...
+null_resource.kind_cluster (local-exec):  ✓ Installing CNI 🔌
+null_resource.kind_cluster (local-exec):  • Installing StorageClass 💾  ...
+null_resource.kind_cluster: Still creating... [00m40s elapsed]
+null_resource.kind_cluster (local-exec):  ✓ Installing StorageClass 💾
+null_resource.kind_cluster (local-exec):  • Joining worker nodes 🚜  ...
+null_resource.kind_cluster (local-exec):  ✓ Joining worker nodes 🚜
+null_resource.kind_cluster (local-exec):  • Waiting ≤ 3m0s for control-plane = Ready ⏳  ...
+null_resource.kind_cluster: Still creating... [00m50s elapsed]
+null_resource.kind_cluster (local-exec):  ✓ Waiting ≤ 3m0s for control-plane = Ready ⏳
+null_resource.kind_cluster (local-exec):  • Ready after 9s 💚
+null_resource.kind_cluster: Still creating... [01m00s elapsed]
+null_resource.kind_cluster (local-exec): Set kubectl context to "kind-absolvid"
+null_resource.kind_cluster (local-exec): You can now use your cluster with:
+
+null_resource.kind_cluster (local-exec): kubectl cluster-info --context kind-absolvid
+
+null_resource.kind_cluster (local-exec): Thanks for using kind! 😊
+null_resource.kind_cluster: Creation complete after 1m1s [id=4740178168757312313]
+null_resource.kubeconfig_update: Creating...
+null_resource.kubeconfig_update: Provisioning with 'local-exec'...
+null_resource.kubeconfig_update (local-exec): Executing: ["cmd" "/C" "kind export kubeconfig --name absolvid"]
+null_resource.kubeconfig_update (local-exec): Set kubectl context to "kind-absolvid"
+null_resource.kubeconfig_update: Creation complete after 4s [id=677778483926825120]
+
+Warning: Resource targeting is in effect
+
+You are creating a plan with the -target option, which means that the result
+of this plan may not represent all of the changes requested by the current
+configuration.
+
+The -target option is not for routine use, and is provided only for
+exceptional situations such as recovering from errors or mistakes, or when
+Terraform specifically suggests to use it as part of an error message.
+
+Warning: Applied changes may be incomplete
+
+The plan was created with the -target option in effect, so some changes
+requested in the configuration may have been ignored and the output values
+may not be fully updated. Run the following command to verify that no other
+changes are pending:
+    terraform plan
+
+Note that the -target option is not suitable for routine use, and is provided
+only for exceptional situations such as recovering from errors or mistakes,
+or when Terraform specifically suggests to use it as part of an error
+message.
+
+Apply complete! Resources: 2 added, 0 changed, 1 destroyed.
+
+# Step 2: namespace, ConfigMap, Secret, volumes
+> terraform apply -auto-approve
+
+null_resource.kind_cluster: Refreshing state... [id=4740178168757312313]
+null_resource.kubeconfig_update: Refreshing state... [id=677778483926825120]
+
+Terraform used the selected providers to generate the following execution
+plan. Resource actions are indicated with the following symbols:
+  + create
+
+Terraform will perform the following actions:
+
+  # kubernetes_config_map.app_config will be created
+  + resource "kubernetes_config_map" "app_config" {
+      + data = {
+          + "FFMPEG_CMD"           = "ffmpeg"
+          + "K8S_NAMESPACE"        = "absolvid"
+          + "KAFKA_BROKERS"        = "kafka:9092"
+          + "KAFKA_GROUP_ID"       = "archive-workers"
+          + "KAFKA_REQUESTS_TOPIC" = "archive-requests"
+          + "KAFKA_SEGMENTS_TOPIC" = "stream-segments"
+          + "KAFKA_UPDATES_TOPIC"  = "job-updates"
+          + "LOCAL_ARCHIVE_PATH"   = "/data/archive"
+          + "LOCAL_SEGMENTS_PATH"  = "/data/segments"
+          + "POSTGRES_DATABASE"    = "absolvid"
+          + "POSTGRES_HOST"        = "postgres"
+          + "POSTGRES_PORT"        = "5432"
+          + "POSTGRES_USER"        = "absolvid"
+          + "SEGMENT_DURATION_S"   = "5"
+          + "SEGMENT_INTERVAL_MS"  = "30000"
+          + "STORAGE_TYPE"         = "local"
+          + "WORK_DIR"             = "/tmp/archive-work"
+        }
+      + id   = (known after apply)
+
+      + metadata {
+          + generation       = (known after apply)
+          + name             = "absolvid-config"
+          + namespace        = "absolvid"
+          + resource_version = (known after apply)
+          + uid              = (known after apply)
+        }
+    }
+
+  # kubernetes_namespace.absolvid will be created
+  + resource "kubernetes_namespace" "absolvid" {
+      + id                               = (known after apply)
+      + wait_for_default_service_account = false
+
+      + metadata {
+          + generation       = (known after apply)
+          + labels           = {
+              + "app.kubernetes.io/managed-by" = "terraform"
+              + "environment"                  = "local"
+            }
+          + name             = "absolvid"
+          + resource_version = (known after apply)
+          + uid              = (known after apply)
+        }
+    }
+
+  # kubernetes_persistent_volume.shared["archive"] will be created
+  + resource "kubernetes_persistent_volume" "shared" {
+      + id = (known after apply)
+
+      + metadata {
+          + generation       = (known after apply)
+          + name             = "absolvid-archive"
+          + resource_version = (known after apply)
+          + uid              = (known after apply)
+        }
+
+      + spec {
+          + access_modes                     = [
+              + "ReadWriteMany",
+            ]
+          + capacity                         = {
+              + "storage" = "5Gi"
+            }
+          + persistent_volume_reclaim_policy = "Retain"
+          + storage_class_name               = "absolvid-shared"
+          + volume_mode                      = "Filesystem"
+
+          + claim_ref (known after apply)
+
+          + node_affinity (known after apply)
+
+          + persistent_volume_source {
+              + host_path {
+                  + path = "/mnt/absolvid/archive"
+                  + type = "DirectoryOrCreate"
+                }
+            }
+        }
+    }
+
+  # kubernetes_persistent_volume.shared["segments"] will be created
+  + resource "kubernetes_persistent_volume" "shared" {
+      + id = (known after apply)
+
+      + metadata {
+          + generation       = (known after apply)
+          + name             = "absolvid-segments"
+          + resource_version = (known after apply)
+          + uid              = (known after apply)
+        }
+
+      + spec {
+          + access_modes                     = [
+              + "ReadWriteMany",
+            ]
+          + capacity                         = {
+              + "storage" = "2Gi"
+            }
+          + persistent_volume_reclaim_policy = "Retain"
+          + storage_class_name               = "absolvid-shared"
+          + volume_mode                      = "Filesystem"
+
+          + claim_ref (known after apply)
+
+          + node_affinity (known after apply)
+
+          + persistent_volume_source {
+              + host_path {
+                  + path = "/mnt/absolvid/segments"
+                  + type = "DirectoryOrCreate"
+                }
+            }
+        }
+    }
+
+  # kubernetes_persistent_volume_claim.postgres will be created
+  + resource "kubernetes_persistent_volume_claim" "postgres" {
+      + id               = (known after apply)
+      + wait_until_bound = false
+
+      + metadata {
+          + generation       = (known after apply)
+          + name             = "postgres-pvc"
+          + namespace        = "absolvid"
+          + resource_version = (known after apply)
+          + uid              = (known after apply)
+        }
+
+      + spec {
+          + access_modes       = [
+              + "ReadWriteOnce",
+            ]
+          + storage_class_name = "standard"
+          + volume_mode        = (known after apply)
+          + volume_name        = (known after apply)
+
+          + resources {
+              + requests = {
+                  + "storage" = "2Gi"
+                }
+            }
+        }
+    }
+
+  # kubernetes_persistent_volume_claim.shared["archive"] will be created
+  + resource "kubernetes_persistent_volume_claim" "shared" {
+      + id               = (known after apply)
+      + wait_until_bound = true
+
+      + metadata {
+          + generation       = (known after apply)
+          + name             = "archive-pvc"
+          + namespace        = "absolvid"
+          + resource_version = (known after apply)
+          + uid              = (known after apply)
+        }
+
+      + spec {
+          + access_modes       = [
+              + "ReadWriteMany",
+            ]
+          + storage_class_name = "absolvid-shared"
+          + volume_mode        = (known after apply)
+          + volume_name        = "absolvid-archive"
+
+          + resources {
+              + requests = {
+                  + "storage" = "5Gi"
+                }
+            }
+        }
+    }
+
+  # kubernetes_persistent_volume_claim.shared["segments"] will be created
+  + resource "kubernetes_persistent_volume_claim" "shared" {
+      + id               = (known after apply)
+      + wait_until_bound = true
+
+      + metadata {
+          + generation       = (known after apply)
+          + name             = "segments-pvc"
+          + namespace        = "absolvid"
+          + resource_version = (known after apply)
+          + uid              = (known after apply)
+        }
+
+      + spec {
+          + access_modes       = [
+              + "ReadWriteMany",
+            ]
+          + storage_class_name = "absolvid-shared"
+          + volume_mode        = (known after apply)
+          + volume_name        = "absolvid-segments"
+
+          + resources {
+              + requests = {
+                  + "storage" = "2Gi"
+                }
+            }
+        }
+    }
+
+  # kubernetes_secret.app_secrets will be created
+  + resource "kubernetes_secret" "app_secrets" {
+      + binary_data_wo                 = (write-only attribute)
+      + data                           = (sensitive value)
+      + data_wo                        = (write-only attribute)
+      + id                             = (known after apply)
+      + type                           = "Opaque"
+      + wait_for_service_account_token = true
+
+      + metadata {
+          + generation       = (known after apply)
+          + name             = "absolvid-secrets"
+          + namespace        = "absolvid"
+          + resource_version = (known after apply)
+          + uid              = (known after apply)
+        }
+    }
+
+Plan: 8 to add, 0 to change, 0 to destroy.
+
+Changes to Outputs:
+  + api_url            = "http://localhost:30000"
+  + cluster_name       = "absolvid"
+  + frontend_url       = "http://localhost:30080"
+  + kubeconfig_context = "kind-absolvid"
+  + namespace          = "absolvid"
+kubernetes_namespace.absolvid: Creating...
+kubernetes_persistent_volume.shared["archive"]: Creating...
+kubernetes_persistent_volume.shared["segments"]: Creating...
+kubernetes_namespace.absolvid: Creation complete after 0s [id=absolvid]
+kubernetes_config_map.app_config: Creating...
+kubernetes_secret.app_secrets: Creating...
+kubernetes_persistent_volume_claim.postgres: Creating...
+kubernetes_config_map.app_config: Creation complete after 0s [id=absolvid/absolvid-config]
+kubernetes_secret.app_secrets: Creation complete after 0s [id=absolvid/absolvid-secrets]
+kubernetes_persistent_volume_claim.postgres: Creation complete after 0s [id=absolvid/postgres-pvc]
+kubernetes_persistent_volume.shared["segments"]: Creation complete after 0s [id=absolvid-segments]
+kubernetes_persistent_volume.shared["archive"]: Creation complete after 0s [id=absolvid-archive]
+kubernetes_persistent_volume_claim.shared["archive"]: Creating...
+kubernetes_persistent_volume_claim.shared["segments"]: Creating...
+kubernetes_persistent_volume_claim.shared["archive"]: Creation complete after 1s [id=absolvid/archive-pvc]
+kubernetes_persistent_volume_claim.shared["segments"]: Creation complete after 1s [id=absolvid/segments-pvc]
+
+Apply complete! Resources: 8 added, 0 changed, 0 destroyed.
+
+Outputs:
+
+api_url = "http://localhost:30000"
+cluster_name = "absolvid"
+frontend_url = "http://localhost:30080"
+kubeconfig_context = "kind-absolvid"
+namespace = "absolvid"

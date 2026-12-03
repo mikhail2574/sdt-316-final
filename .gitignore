@@ -1,0 +1,43 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build outputs
+dist/
+build/
+*.js.map
+
+# Environment files — never commit secrets
+.env
+.env.local
+.env.*.local
+
+# Terraform state — contains secrets, use remote backend in production
+terraform/.terraform/
+terraform/.terraform.lock.hcl
+terraform/terraform.tfstate
+terraform/terraform.tfstate.backup
+terraform/*.tfvars
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Test coverage
+coverage/
+
+# Video data — do not commit binary blobs
+data/
+*.ts
+*.mp4
+# *.ts above targets MPEG-TS video segments; keep TypeScript sources tracked
+!services/*/src/**/*.ts
+!services/*/src/**/*.tsx
+!services/*/*.config.ts

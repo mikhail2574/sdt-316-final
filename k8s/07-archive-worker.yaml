@@ -1,0 +1,79 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: archive-worker
+  namespace: absolvid
+  labels: { app: archive-worker }
+spec:
+  replicas: 2        # two replicas for HA; chaos monkey kills one, the other keeps working
+  selector:
+    matchLabels: { app: archive-worker }
+  template:
+    metadata:
+      labels: { app: archive-worker }
+    spec:
+      # one replica per node
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          # ignore the tainted control-plane node, otherwise its 0 pods block every rolling update
+          nodeTaintsPolicy: Honor
+          labelSelector:
+            matchLabels: { app: archive-worker }
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        fsGroup: 1001
+      # hostPath volumes ignore fsGroup; open the shared folder for the non-root app user
+      initContainers:
+        - name: volume-permissions
+          image: absolvid-archive-worker:local
+          imagePullPolicy: Never
+          command: ["sh", "-c", "chmod 0777 /data/archive || true"]
+          securityContext: { runAsUser: 0, runAsNonRoot: false }
+          volumeMounts:
+            - { name: archive, mountPath: /data/archive }
+      containers:
+        - name: archive-worker
+          image: absolvid-archive-worker:local   # built locally and loaded with `kind load docker-image`
+          imagePullPolicy: Never
+          ports:
+            - { containerPort: 3002 }
+          envFrom:
+            - configMapRef: { name: absolvid-config }
+            - secretRef:    { name: absolvid-secrets }
+          env:
+            - { name: PORT, value: "3002" }
+          volumeMounts:
+            - { name: segments, mountPath: /data/segments, readOnly: true }
+            - { name: archive,  mountPath: /data/archive }
+          resources:
+            requests: { cpu: 200m, memory: 192Mi }
+            limits:   { cpu: 1000m, memory: 512Mi }
+          livenessProbe:
+            httpGet: { path: /health, port: 3002 }
+            initialDelaySeconds: 15
+            periodSeconds: 15
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: { path: /ready, port: 3002 }
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 3
+      volumes:
+        - name: segments
+          persistentVolumeClaim: { claimName: segments-pvc }
+        - name: archive
+          persistentVolumeClaim: { claimName: archive-pvc }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: archive-worker
+  namespace: absolvid
+spec:
+  selector: { app: archive-worker }
+  ports:
+    - { port: 3002, targetPort: 3002 }

@@ -1,0 +1,37 @@
+﻿# End-to-end archive request through the UI path (browser -> nginx /api proxy -> api-gateway -> Kafka -> archive-worker -> PostgreSQL)
+# Captured 2026-12-03 00:00 on kind cluster 'absolvid'
+
+> kubectl get pods -n absolvid -o wide
+NAME                               READY   STATUS    RESTARTS      AGE     IP            NODE               NOMINATED NODE   READINESS GATES
+api-gateway-67695d9dbf-d7gnh       1/1     Running   0             11m     10.244.2.6    absolvid-worker2   <none>           <none>
+api-gateway-67695d9dbf-t5tn4       1/1     Running   0             11m     10.244.1.9    absolvid-worker    <none>           <none>
+archive-worker-7bf8b89fbc-2vl9m    1/1     Running   0             5m26s   10.244.2.7    absolvid-worker2   <none>           <none>
+archive-worker-7bf8b89fbc-gfp29    1/1     Running   0             5m48s   10.244.1.10   absolvid-worker    <none>           <none>
+frontend-74d455f9cc-9jcdl          1/1     Running   1 (98s ago)   19m     10.244.1.6    absolvid-worker    <none>           <none>
+frontend-74d455f9cc-d8v88          1/1     Running   0             19m     10.244.2.5    absolvid-worker2   <none>           <none>
+kafka-577459948-n2wsd              1/1     Running   0             19m     10.244.2.2    absolvid-worker2   <none>           <none>
+postgres-858df7f7c4-m5vkg          1/1     Running   0             19m     10.244.1.7    absolvid-worker    <none>           <none>
+stream-simulator-bf785f489-cctsb   1/1     Running   0             2m7s    10.244.1.11   absolvid-worker    <none>           <none>
+
+
+> curl -X POST http://localhost:8080/api/archive -d '{"cameraId":"cam-1"}'
+{"jobId":"1253c21d-292e-4a13-9079-dd64eb5f6f0f","cameraId":"cam-1","status":"PENDING"}
+
+> curl http://localhost:8080/api/jobs/1253c21d-292e-4a13-9079-dd64eb5f6f0f
+{"id":"1253c21d-292e-4a13-9079-dd64eb5f6f0f","camera_id":"cam-1","status":"COMPLETED","created_at":"2026-12-02T23:00:02.715Z","updated_at":"2026-12-02T23:00:03.241Z","segment_count":2,"ts_files":["/data/segments/cam-1_1796252350175.ts","/data/segments/cam-1_1796252379175.ts"],"mp4_key":"archive/cam-1/1253c21d-292e-4a13-9079-dd64eb5f6f0f.mp4","file_size_bytes":"19719","duration_seconds":10,"error_message":null,"worker_pod":"archive-worker-7bf8b89fbc-gfp29"}
+
+> curl http://localhost:8080/api/archived
+[{"id":"d69d8a06-32df-40ca-807e-9f06e788a04b","job_id":"1253c21d-292e-4a13-9079-dd64eb5f6f0f","camera_id":"cam-1","mp4_key":"archive/cam-1/1253c21d-292e-4a13-9079-dd64eb5f6f0f.mp4","file_size_bytes":"19719","duration_seconds":10,"created_at":"2026-12-02T23:00:03.214Z","worker_pod":"archive-worker-7bf8b89fbc-gfp29"}]
+
+> ffprobe of the stored file on archive-pvc
+total 20
+drwxr-xr-x    2 appuser  appgroup        60 Dec  2 23:00 .
+drwxrwxrwx    3 root     root            60 Dec  2 23:00 ..
+-rw-r--r--    1 appuser  appgroup     19719 Dec  2 23:00 1253c21d-292e-4a13-9079-dd64eb5f6f0f.mp4
+codec_name=h264
+width=640
+height=360
+format_name=mov,mp4,m4a,3gp,3g2,mj2
+duration=10.000000
+size=19719
+

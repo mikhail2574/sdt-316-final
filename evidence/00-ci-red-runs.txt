@@ -1,0 +1,71 @@
+﻿# Red run 1: https://github.com/mikhail2574/sdt-316-final/actions/runs/46979478895 (npm ERESOLVE, see docs/write-up.md)
+# Red run 2: https://github.com/mikhail2574/sdt-316-final/actions/runs/46983619682
+> gh run view 46983619682
+
+X feat/k8s-platform CI/CD Pipeline mikhail2574/sdt-316-final#1 · 46983619682
+Triggered via push about 1 hour ago
+
+JOBS
+✓ Lint frontend in 12s (ID 143831211278)
+X Lint (archive-worker) in 11s (ID 143831211708)
+X Lint (api-gateway) in 9s (ID 143831211784)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-node@v4
+  X Install dependencies
+  - Type-check
+  - Post Run actions/setup-node@v4
+  ✓ Post Run actions/checkout@v4
+  ✓ Complete job
+X Lint (stream-simulator) in 8s (ID 143831211847)
+- Validate Terraform (ID 143831367707)
+- Validate K8s Manifests (ID 143831367972)
+- Test (ID 143831378796)
+- Build & Push Images in 0s (ID 143831379303)
+
+ANNOTATIONS
+! Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+Lint frontend: .github#2
+
+X The strategy configuration was canceled because "lint.api-gateway" failed
+Lint (archive-worker): .github#1
+
+! Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+Lint (archive-worker): .github#2
+
+X The operation was canceled.
+Lint (archive-worker): .github#35
+
+! Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+Lint (api-gateway): .github#2
+
+X Process completed with exit code 1.
+Lint (api-gateway): .github#35
+
+X The strategy configuration was canceled because "lint.api-gateway" failed
+Lint (stream-simulator): .github#1
+
+! Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+Lint (stream-simulator): .github#2
+
+X Process completed with exit code 1.
+Lint (stream-simulator): .github#35
+
+
+To see what failed, try: gh run view 46983619682 --log-failed
+View this run on GitHub: https://github.com/mikhail2574/sdt-316-final/actions/runs/46983619682
+
+> gh run view 46983619682 --log-failed (errors)
+Lint (api-gateway)	UNKNOWN STEP	2026-12-02T22:18:40.7909602Z npm error code EUSAGE
+Lint (api-gateway)	UNKNOWN STEP	2026-12-02T22:18:40.7909877Z npm error
+Lint (api-gateway)	UNKNOWN STEP	2026-12-02T22:18:40.7910462Z npm error `npm ci` can only install packages when your package.json and package-lock.json or npm-shrinkwrap.json are in sync. Please update your lock file with `npm install` before continuing.
+Lint (api-gateway)	UNKNOWN STEP	2026-12-02T22:18:40.7911077Z npm error
+Lint (api-gateway)	UNKNOWN STEP	2026-12-02T22:18:40.7911460Z npm error Invalid: lock file's picomatch@2.3.2 does not satisfy picomatch@4.0.7
+Lint (api-gateway)	UNKNOWN STEP	2026-12-02T22:18:40.7911895Z npm error Missing: picomatch@2.3.2 from lock file
+Lint (api-gateway)	UNKNOWN STEP	2026-12-02T22:18:40.7912268Z npm error Missing: picomatch@2.3.2 from lock file
+Lint (api-gateway)	UNKNOWN STEP	2026-12-02T22:18:40.7912736Z npm error Missing: picomatch@2.3.2 from lock file
+Lint (api-gateway)	UNKNOWN STEP	2026-12-02T22:18:40.7912904Z npm error
+Lint (api-gateway)	UNKNOWN STEP	2026-12-02T22:18:40.7913055Z npm error Clean install a project
+Lint (api-gateway)	UNKNOWN STEP	2026-12-02T22:18:40.7913212Z npm error
+Lint (api-gateway)	UNKNOWN STEP	2026-12-02T22:18:40.7913327Z npm error Usage:
+

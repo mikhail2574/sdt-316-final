@@ -1,0 +1,20 @@
+# PodDisruptionBudgets — ensure at least 1 replica stays up during node drain
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: archive-worker-pdb
+  namespace: absolvid
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: archive-worker }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: api-gateway-pdb
+  namespace: absolvid
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: api-gateway }
