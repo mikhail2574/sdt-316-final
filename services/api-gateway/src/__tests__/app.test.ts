@@ -83,6 +83,22 @@ describe('POST /api/archive', () => {
     expect(res.body.error).toMatch(/cameraId/i);
   });
 
+  it('rejects unknown cameras (cameraId becomes a file path in the worker)', async () => {
+    const mockSend = jest.fn();
+    const app = createApp(makeDeps({ getProducer: () => ({ send: mockSend } as unknown as Producer) }));
+    const res = await request(app).post('/api/archive').send({ cameraId: '../../etc' });
+    expect(res.status).toBe(400);
+    expect(mockSend).not.toHaveBeenCalled();
+  });
+
+  it('returns 503 without leaking details when kafka send fails', async () => {
+    const send = jest.fn().mockRejectedValue(new Error('broker 10.0.0.7 down'));
+    const app = createApp(makeDeps({ getProducer: () => ({ send } as unknown as Producer) }));
+    const res = await request(app).post('/api/archive').send({ cameraId: 'cam-1' });
+    expect(res.status).toBe(503);
+    expect(JSON.stringify(res.body)).not.toMatch(/10\.0\.0\.7/);
+  });
+
   it('returns 503 when kafka producer is null', async () => {
     const app = createApp(makeDeps({ getProducer: () => null }));
     const res = await request(app)
@@ -157,36 +173,47 @@ describe('GET /api/jobs', () => {
     expect(res.body).toEqual(rows);
   });
 
-  it('returns 500 on db error', async () => {
+  it('returns 500 on db error without exposing the driver message', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
     const mockQuery = jest.fn().mockRejectedValue(new Error('db exploded'));
     const app = createApp(makeDeps({
       db: { query: mockQuery } as unknown as Pool,
     }));
     const res = await request(app).get('/api/jobs');
     expect(res.status).toBe(500);
-    expect(res.body.error).toMatch(/db exploded/);
+    expect(res.body.error).toBe('Internal error');
   });
 });
 
 // ── /api/jobs/:id ─────────────────────────────────────────────────────────
 
 describe('GET /api/jobs/:id', () => {
+  const JOB_ID = '1253c21d-292e-4a13-9079-dd64eb5f6f0f';
+
   it('returns 404 when job not found', async () => {
     const mockQuery = jest.fn().mockResolvedValue({ rows: [] });
     const app = createApp(makeDeps({
       db: { query: mockQuery } as unknown as Pool,
     }));
-    const res = await request(app).get('/api/jobs/nonexistent-id');
+    const res = await request(app).get(`/api/jobs/${JOB_ID}`);
     expect(res.status).toBe(404);
   });
 
+  it('returns 404 for a malformed id without querying the db', async () => {
+    const mockQuery = jest.fn();
+    const app = createApp(makeDeps({ db: { query: mockQuery } as unknown as Pool }));
+    const res = await request(app).get('/api/jobs/not-a-uuid');
+    expect(res.status).toBe(404);
+    expect(mockQuery).not.toHaveBeenCalled();
+  });
+
   it('returns job when found', async () => {
-    const job = { id: 'job-1', camera_id: 'cam-1', status: 'COMPLETED' };
+    const job = { id: JOB_ID, camera_id: 'cam-1', status: 'COMPLETED' };
     const mockQuery = jest.fn().mockResolvedValue({ rows: [job] });
     const app = createApp(makeDeps({
       db: { query: mockQuery } as unknown as Pool,
     }));
-    const res = await request(app).get('/api/jobs/job-1');
+    const res = await request(app).get(`/api/jobs/${JOB_ID}`);
     expect(res.status).toBe(200);
     expect(res.body).toEqual(job);
   });

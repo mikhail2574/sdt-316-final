@@ -1,0 +1,461 @@
+﻿# terraform destroy
+> terraform destroy -auto-approve
+
+null_resource.kind_cluster: Refreshing state... [id=4740178168757312313]
+null_resource.kubeconfig_update: Refreshing state... [id=677778483926825120]
+kubernetes_namespace.absolvid: Refreshing state... [id=absolvid]
+kubernetes_persistent_volume.shared["segments"]: Refreshing state... [id=absolvid-segments]
+kubernetes_persistent_volume.shared["archive"]: Refreshing state... [id=absolvid-archive]
+kubernetes_persistent_volume_claim.postgres: Refreshing state... [id=absolvid/postgres-pvc]
+kubernetes_config_map.app_config: Refreshing state... [id=absolvid/absolvid-config]
+kubernetes_secret.app_secrets: Refreshing state... [id=absolvid/absolvid-secrets]
+kubernetes_persistent_volume_claim.shared["segments"]: Refreshing state... [id=absolvid/segments-pvc]
+kubernetes_persistent_volume_claim.shared["archive"]: Refreshing state... [id=absolvid/archive-pvc]
+
+Terraform used the selected providers to generate the following execution
+plan. Resource actions are indicated with the following symbols:
+  - destroy
+
+Terraform will perform the following actions:
+
+  # kubernetes_config_map.app_config will be destroyed
+  - resource "kubernetes_config_map" "app_config" {
+      - binary_data = {} -> null
+      - data        = {
+          - "FFMPEG_CMD"           = "ffmpeg"
+          - "K8S_NAMESPACE"        = "absolvid"
+          - "KAFKA_BROKERS"        = "kafka:9092"
+          - "KAFKA_GROUP_ID"       = "archive-workers"
+          - "KAFKA_REQUESTS_TOPIC" = "archive-requests"
+          - "KAFKA_SEGMENTS_TOPIC" = "stream-segments"
+          - "KAFKA_UPDATES_TOPIC"  = "job-updates"
+          - "LOCAL_ARCHIVE_PATH"   = "/data/archive"
+          - "LOCAL_SEGMENTS_PATH"  = "/data/segments"
+          - "POSTGRES_DATABASE"    = "absolvid"
+          - "POSTGRES_HOST"        = "postgres"
+          - "POSTGRES_PORT"        = "5432"
+          - "POSTGRES_USER"        = "absolvid"
+          - "SEGMENT_DURATION_S"   = "5"
+          - "SEGMENT_INTERVAL_MS"  = "30000"
+          - "STORAGE_TYPE"         = "local"
+          - "WORK_DIR"             = "/tmp/archive-work"
+        } -> null
+      - id          = "absolvid/absolvid-config" -> null
+      - immutable   = false -> null
+
+      - metadata {
+          - annotations      = {} -> null
+          - generation       = 0 -> null
+          - labels           = {} -> null
+          - name             = "absolvid-config" -> null
+          - namespace        = "absolvid" -> null
+          - resource_version = "674" -> null
+          - uid              = "94ce7d8a-8955-4564-a53f-9f2a8775e04e" -> null
+            # (1 unchanged attribute hidden)
+        }
+    }
+
+  # kubernetes_namespace.absolvid will be destroyed
+  - resource "kubernetes_namespace" "absolvid" {
+      - id                               = "absolvid" -> null
+      - wait_for_default_service_account = false -> null
+
+      - metadata {
+          - annotations      = {} -> null
+          - generation       = 0 -> null
+          - labels           = {
+              - "app.kubernetes.io/managed-by" = "terraform"
+              - "environment"                  = "local"
+            } -> null
+          - name             = "absolvid" -> null
+          - resource_version = "666" -> null
+          - uid              = "0e541685-2703-4ed6-98f0-c8fba141c14a" -> null
+            # (1 unchanged attribute hidden)
+        }
+    }
+
+  # kubernetes_persistent_volume.shared["archive"] will be destroyed
+  - resource "kubernetes_persistent_volume" "shared" {
+      - id = "absolvid-archive" -> null
+
+      - metadata {
+          - annotations      = {} -> null
+          - generation       = 0 -> null
+          - labels           = {} -> null
+          - name             = "absolvid-archive" -> null
+          - resource_version = "682" -> null
+          - uid              = "83ca81c7-2921-40e4-ba0c-91afa9955de0" -> null
+        }
+
+      - spec {
+          - access_modes                     = [
+              - "ReadWriteMany",
+            ] -> null
+          - capacity                         = {
+              - "storage" = "5Gi"
+            } -> null
+          - mount_options                    = [] -> null
+          - persistent_volume_reclaim_policy = "Retain" -> null
+          - storage_class_name               = "absolvid-shared" -> null
+          - volume_mode                      = "Filesystem" -> null
+
+          - claim_ref {
+              - name      = "archive-pvc" -> null
+              - namespace = "absolvid" -> null
+            }
+
+          - persistent_volume_source {
+              - host_path {
+                  - path = "/mnt/absolvid/archive" -> null
+                  - type = "DirectoryOrCreate" -> null
+                }
+            }
+        }
+    }
+
+  # kubernetes_persistent_volume.shared["segments"] will be destroyed
+  - resource "kubernetes_persistent_volume" "shared" {
+      - id = "absolvid-segments" -> null
+
+      - metadata {
+          - annotations      = {} -> null
+          - generation       = 0 -> null
+          - labels           = {} -> null
+          - name             = "absolvid-segments" -> null
+          - resource_version = "680" -> null
+          - uid              = "9878bd27-0a9f-47bc-8cb8-7118319fa823" -> null
+        }
+
+      - spec {
+          - access_modes                     = [
+              - "ReadWriteMany",
+            ] -> null
+          - capacity                         = {
+              - "storage" = "2Gi"
+            } -> null
+          - mount_options                    = [] -> null
+          - persistent_volume_reclaim_policy = "Retain" -> null
+          - storage_class_name               = "absolvid-shared" -> null
+          - volume_mode                      = "Filesystem" -> null
+
+          - claim_ref {
+              - name      = "segments-pvc" -> null
+              - namespace = "absolvid" -> null
+            }
+
+          - persistent_volume_source {
+              - host_path {
+                  - path = "/mnt/absolvid/segments" -> null
+                  - type = "DirectoryOrCreate" -> null
+                }
+            }
+        }
+    }
+
+  # kubernetes_persistent_volume_claim.postgres will be destroyed
+  - resource "kubernetes_persistent_volume_claim" "postgres" {
+      - id               = "absolvid/postgres-pvc" -> null
+      - wait_until_bound = false -> null
+
+      - metadata {
+          - annotations      = {} -> null
+          - generation       = 0 -> null
+          - labels           = {} -> null
+          - name             = "postgres-pvc" -> null
+          - namespace        = "absolvid" -> null
+          - resource_version = "1323" -> null
+          - uid              = "10d5cd3d-e686-4474-bad9-5ab869c668af" -> null
+            # (1 unchanged attribute hidden)
+        }
+
+      - spec {
+          - access_modes       = [
+              - "ReadWriteOnce",
+            ] -> null
+          - storage_class_name = "standard" -> null
+          - volume_mode        = "Filesystem" -> null
+          - volume_name        = "pvc-10d5cd3d-e686-4474-bad9-5ab869c668af" -> null
+
+          - resources {
+              - limits   = {} -> null
+              - requests = {
+                  - "storage" = "2Gi"
+                } -> null
+            }
+        }
+    }
+
+  # kubernetes_persistent_volume_claim.shared["archive"] will be destroyed
+  - resource "kubernetes_persistent_volume_claim" "shared" {
+      - id               = "absolvid/archive-pvc" -> null
+      - wait_until_bound = true -> null
+
+      - metadata {
+          - annotations      = {} -> null
+          - generation       = 0 -> null
+          - labels           = {} -> null
+          - name             = "archive-pvc" -> null
+          - namespace        = "absolvid" -> null
+          - resource_version = "1123" -> null
+          - uid              = "91929952-d486-4918-8c01-caf85b114205" -> null
+            # (1 unchanged attribute hidden)
+        }
+
+      - spec {
+          - access_modes       = [
+              - "ReadWriteMany",
+            ] -> null
+          - storage_class_name = "absolvid-shared" -> null
+          - volume_mode        = "Filesystem" -> null
+          - volume_name        = "absolvid-archive" -> null
+
+          - resources {
+              - limits   = {} -> null
+              - requests = {
+                  - "storage" = "5Gi"
+                } -> null
+            }
+        }
+    }
+
+  # kubernetes_persistent_volume_claim.shared["segments"] will be destroyed
+  - resource "kubernetes_persistent_volume_claim" "shared" {
+      - id               = "absolvid/segments-pvc" -> null
+      - wait_until_bound = true -> null
+
+      - metadata {
+          - annotations      = {} -> null
+          - generation       = 0 -> null
+          - labels           = {} -> null
+          - name             = "segments-pvc" -> null
+          - namespace        = "absolvid" -> null
+          - resource_version = "1095" -> null
+          - uid              = "fc3c531d-9019-45b5-8303-0a057679286e" -> null
+            # (1 unchanged attribute hidden)
+        }
+
+      - spec {
+          - access_modes       = [
+              - "ReadWriteMany",
+            ] -> null
+          - storage_class_name = "absolvid-shared" -> null
+          - volume_mode        = "Filesystem" -> null
+          - volume_name        = "absolvid-segments" -> null
+
+          - resources {
+              - limits   = {} -> null
+              - requests = {
+                  - "storage" = "2Gi"
+                } -> null
+            }
+        }
+    }
+
+  # kubernetes_secret.app_secrets will be destroyed
+  - resource "kubernetes_secret" "app_secrets" {
+      - binary_data_wo                 = (write-only attribute) -> null
+      - data                           = (sensitive value) -> null
+      - data_wo                        = (write-only attribute) -> null
+      - id                             = "absolvid/absolvid-secrets" -> null
+      - immutable                      = false -> null
+      - type                           = "Opaque" -> null
+      - wait_for_service_account_token = true -> null
+
+      - metadata {
+          - annotations      = {} -> null
+          - generation       = 0 -> null
+          - labels           = {} -> null
+          - name             = "absolvid-secrets" -> null
+          - namespace        = "absolvid" -> null
+          - resource_version = "673" -> null
+          - uid              = "e36f2429-c902-4d18-951e-9ff32d080eec" -> null
+            # (1 unchanged attribute hidden)
+        }
+    }
+
+  # null_resource.kind_cluster will be destroyed
+  - resource "null_resource" "kind_cluster" {
+      - id       = "4740178168757312313" -> null
+      - triggers = {
+          - "cluster_name" = "absolvid"
+        } -> null
+    }
+
+  # null_resource.kubeconfig_update will be destroyed
+  - resource "null_resource" "kubeconfig_update" {
+      - id = "677778483926825120" -> null
+    }
+
+Plan: 0 to add, 0 to change, 10 to destroy.
+
+Changes to Outputs:
+  - api_url            = "http://localhost:30000" -> null
+  - cluster_name       = "absolvid" -> null
+  - frontend_url       = "http://localhost:30080" -> null
+  - kubeconfig_context = "kind-absolvid" -> null
+  - namespace          = "absolvid" -> null
+kubernetes_secret.app_secrets: Destroying... [id=absolvid/absolvid-secrets]
+kubernetes_persistent_volume_claim.postgres: Destroying... [id=absolvid/postgres-pvc]
+kubernetes_config_map.app_config: Destroying... [id=absolvid/absolvid-config]
+kubernetes_persistent_volume_claim.shared["archive"]: Destroying... [id=absolvid/archive-pvc]
+kubernetes_persistent_volume_claim.shared["segments"]: Destroying... [id=absolvid/segments-pvc]
+kubernetes_secret.app_secrets: Destruction complete after 0s
+kubernetes_config_map.app_config: Destruction complete after 0s
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 00m10s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 00m10s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 00m10s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 00m20s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 00m20s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 00m20s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 00m30s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 00m30s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 00m30s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 00m40s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 00m40s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 00m40s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 00m50s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 00m50s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 00m50s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 01m00s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 01m00s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 01m00s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 01m10s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 01m10s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 01m10s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 01m20s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 01m20s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 01m20s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 01m30s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 01m30s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 01m30s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 01m40s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 01m40s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 01m40s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 01m50s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 01m50s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 01m50s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 02m00s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 02m00s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 02m00s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 02m10s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 02m10s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 02m10s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 02m20s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 02m20s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 02m20s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 02m30s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 02m30s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 02m30s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 02m40s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 02m40s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 02m40s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 02m50s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 02m50s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 02m50s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 03m00s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 03m00s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 03m00s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 03m10s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 03m10s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 03m10s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 03m20s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 03m20s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 03m20s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 03m30s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 03m30s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 03m30s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 03m40s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 03m40s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 03m40s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 03m50s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 03m50s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 03m50s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 04m00s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 04m00s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 04m00s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 04m10s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 04m10s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 04m10s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 04m20s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 04m20s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 04m20s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 04m30s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 04m30s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 04m30s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 04m40s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 04m40s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 04m40s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 04m50s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 04m50s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 04m50s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 05m00s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 05m00s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 05m00s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 05m10s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 05m10s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 05m10s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 05m20s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 05m20s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 05m20s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 05m30s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 05m30s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 05m30s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 05m40s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 05m40s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 05m40s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 05m50s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 05m50s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 05m50s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 06m00s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 06m00s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 06m00s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 06m10s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 06m10s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 06m10s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 06m20s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 06m20s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 06m20s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 06m30s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 06m30s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 06m30s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 06m40s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 06m40s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 06m40s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 06m50s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 06m50s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 06m50s elapsed]
+kubernetes_persistent_volume_claim.postgres: Still destroying... [id=absolvid/postgres-pvc, 07m00s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 07m00s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 07m00s elapsed]
+kubernetes_persistent_volume_claim.postgres: Destruction complete after 7m9s
+kubernetes_persistent_volume_claim.shared["archive"]: Still destroying... [id=absolvid/archive-pvc, 07m10s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 07m10s elapsed]
+kubernetes_persistent_volume_claim.shared["archive"]: Destruction complete after 7m19s
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 07m20s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Still destroying... [id=absolvid/segments-pvc, 07m30s elapsed]
+kubernetes_persistent_volume_claim.shared["segments"]: Destruction complete after 7m39s
+kubernetes_persistent_volume.shared["archive"]: Destroying... [id=absolvid-archive]
+kubernetes_namespace.absolvid: Destroying... [id=absolvid]
+kubernetes_persistent_volume.shared["segments"]: Destroying... [id=absolvid-segments]
+kubernetes_persistent_volume.shared["archive"]: Destruction complete after 1s
+kubernetes_persistent_volume.shared["segments"]: Destruction complete after 1s
+kubernetes_namespace.absolvid: Still destroying... [id=absolvid, 00m10s elapsed]
+kubernetes_namespace.absolvid: Destruction complete after 13s
+null_resource.kubeconfig_update: Destroying... [id=677778483926825120]
+null_resource.kubeconfig_update: Destruction complete after 0s
+null_resource.kind_cluster: Destroying... [id=4740178168757312313]
+null_resource.kind_cluster: Provisioning with 'local-exec'...
+null_resource.kind_cluster (local-exec): Executing: ["cmd" "/C" "kind delete cluster --name absolvid"]
+null_resource.kind_cluster (local-exec): Deleting cluster "absolvid" ...
+null_resource.kind_cluster: Still destroying... [id=4740178168757312313, 00m10s elapsed]
+null_resource.kind_cluster: Still destroying... [id=4740178168757312313, 00m20s elapsed]
+null_resource.kind_cluster: Still destroying... [id=4740178168757312313, 00m30s elapsed]
+null_resource.kind_cluster: Still destroying... [id=4740178168757312313, 00m40s elapsed]
+null_resource.kind_cluster: Still destroying... [id=4740178168757312313, 00m50s elapsed]
+null_resource.kind_cluster: Still destroying... [id=4740178168757312313, 01m00s elapsed]
+null_resource.kind_cluster: Still destroying... [id=4740178168757312313, 01m10s elapsed]
+null_resource.kind_cluster: Still destroying... [id=4740178168757312313, 01m20s elapsed]
+null_resource.kind_cluster (local-exec): Deleted nodes: ["absolvid-control-plane" "absolvid-worker2" "absolvid-worker"]
+null_resource.kind_cluster: Destruction complete after 1m27s
+
+Destroy complete! Resources: 10 destroyed.

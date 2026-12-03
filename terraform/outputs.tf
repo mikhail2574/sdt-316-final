@@ -14,11 +14,6 @@ output "kubeconfig_context" {
 }
 
 output "frontend_url" {
-  description = "URL to open the frontend after kubectl port-forward or NodePort"
-  value       = "http://localhost:30080"
-}
-
-output "api_url" {
-  description = "URL for the API gateway"
-  value       = "http://localhost:30000"
+  description = "UI, published by kind-config.yaml (host 8080 -> NodePort 30080)"
+  value       = "http://localhost:8080"
 }

@@ -1,5 +1,25 @@
 import request from 'supertest';
-import { createApp } from '../app';
+import { createApp, pickRecentSegments } from '../app';
+
+describe('pickRecentSegments', () => {
+  const files = [
+    'cam-1_1796250010.ts', 'cam-1_1796250002.ts', 'cam-1_1796250006.ts',
+    'cam-1_1796250014.ts.tmp', 'cam-1.m3u8', 'cam-10_1796250020.ts', 'cam-2_1796250004.ts',
+  ];
+
+  it('returns the newest segments of the camera, oldest first', () => {
+    expect(pickRecentSegments(files, 'cam-1', 2)).toEqual(['cam-1_1796250006.ts', 'cam-1_1796250010.ts']);
+  });
+
+  it('skips segments still being written, playlists and other cameras (cam-10 is not cam-1)', () => {
+    expect(pickRecentSegments(files, 'cam-1', 10)).toEqual(
+      ['cam-1_1796250002.ts', 'cam-1_1796250006.ts', 'cam-1_1796250010.ts']);
+  });
+
+  it('returns an empty list when the camera has no footage', () => {
+    expect(pickRecentSegments(files, 'cam-3', 15)).toEqual([]);
+  });
+});
 
 describe('GET /health', () => {
   it('returns 200 with pod name', async () => {

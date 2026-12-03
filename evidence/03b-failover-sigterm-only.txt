@@ -1,0 +1,29 @@
+﻿t=  0.0s  before: shfbm[Running,Ready] vlk54[Running,Ready]
+t=  0,1s  POST /api/chaos/kill-pod -> {"killed":"archive-worker-867d8fc8c-shfbm","message":"Pod archive-worker-867d8fc8c-shfbm deleted — Kubernetes will restart it"}
+t=  0,1s  pods: kchjd[Pending] shfbm[Running,Terminating,Ready] vlk54[Running,Ready]
+t=  2,7s  pods: kchjd[Running] shfbm[Running,Terminating,Ready] vlk54[Running,Ready]
+t= 23,5s  pods: kchjd[Running,Ready] shfbm[Running,Terminating,Ready] vlk54[Running,Ready]
+t= 25,9s  pods: kchjd[Running,Ready] vlk54[Running,Ready]
+
+Archive requests sent during the failover window:
+sent_at  camera  status     wait_s  worker_pod
+   0,1s  cam-1   COMPLETED    30,5  archive-worker-867d8fc8c-vlk54
+   4,0s  cam-2   COMPLETED    27,3  archive-worker-867d8fc8c-vlk54
+   7,5s  cam-3   COMPLETED    18,3  archive-worker-867d8fc8c-kchjd
+  11,0s  cam-1   COMPLETED    19,4  archive-worker-867d8fc8c-kchjd
+  14,5s  cam-2   COMPLETED    17,2  archive-worker-867d8fc8c-vlk54
+  18,1s  cam-3   COMPLETED    13,5  archive-worker-867d8fc8c-vlk54
+  22,2s  cam-1   COMPLETED     8,5  archive-worker-867d8fc8c-kchjd
+  25,9s  cam-2   COMPLETED     6,4  archive-worker-867d8fc8c-vlk54
+  29,8s  cam-3   COMPLETED     1,4  archive-worker-867d8fc8c-kchjd
+  33,7s  cam-1   COMPLETED     0,3  archive-worker-867d8fc8c-kchjd
+  37,6s  cam-2   COMPLETED     0,6  archive-worker-867d8fc8c-kchjd
+  41,3s  cam-3   COMPLETED     0,4  archive-worker-867d8fc8c-vlk54
+  45,1s  cam-1   COMPLETED     0,3  archive-worker-867d8fc8c-kchjd
+  48,8s  cam-2   COMPLETED     0,4  archive-worker-867d8fc8c-kchjd
+  52,5s  cam-3   COMPLETED     0,3  archive-worker-867d8fc8c-vlk54
+  56,4s  cam-1   COMPLETED     0,6  archive-worker-867d8fc8c-kchjd
+  60,1s  cam-2   COMPLETED     0,6  archive-worker-867d8fc8c-kchjd
+  63,9s  cam-3   COMPLETED     0,4  archive-worker-867d8fc8c-kchjd
+  67,8s  cam-1   COMPLETED     0,3  archive-worker-867d8fc8c-vlk54
+  71,4s  cam-2   COMPLETED     0,3  archive-worker-867d8fc8c-kchjd

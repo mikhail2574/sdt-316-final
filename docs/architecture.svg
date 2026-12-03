@@ -44,7 +44,7 @@
   <rect x="40" y="230" width="170" height="110" rx="6" fill="#fff2cc" stroke="#d6b656"/>
   <text class="t" x="125" y="250">GitHub Actions CI</text>
   <text class="d" x="125" y="268">lint · tsc --noEmit</text>
-  <text class="d" x="125" y="284">test · Jest / Vitest (76)</text>
+  <text class="d" x="125" y="284">test · Jest / Vitest (79)</text>
   <text class="d" x="125" y="300">validate · kubeconform</text>
   <text class="d" x="125" y="316">validate · terraform</text>
   <text class="d" x="125" y="332">build &amp; push (main)</text>
@@ -69,17 +69,14 @@
   <rect x="320" y="170" width="200" height="75" rx="6" fill="#dae8fc" stroke="#6c8ebf"/>
   <text class="t" x="420" y="192">frontend</text>
   <text class="d" x="420" y="210">Deployment ×2 · nginx</text>
-  <text class="d" x="420" y="227">NodePort :30080</text>
+  <text class="d" x="420" y="227">UI · /api proxy · /media</text>
 
   <rect x="600" y="170" width="220" height="75" rx="6" fill="#dae8fc" stroke="#6c8ebf"/>
   <text class="t" x="710" y="192">api-gateway</text>
   <text class="d" x="710" y="210">Deployment ×2 · Express</text>
-  <text class="d" x="710" y="227">REST + SSE · NodePort :30000</text>
+  <text class="d" x="710" y="227">REST + SSE · internal only</text>
 
   <!-- ===== Kafka topics ===== -->
-  <rect x="340" y="330" width="160" height="46" rx="4" fill="#ffffff" stroke="#d79b00"/>
-  <text class="s" x="420" y="347">topic</text>
-  <text class="t" x="420" y="364" style="font-size:11.5px">stream-segments</text>
 
   <rect x="550" y="330" width="170" height="46" rx="4" fill="#ffffff" stroke="#d79b00"/>
   <text class="s" x="635" y="347">topic</text>
@@ -93,8 +90,8 @@
   <rect x="300" y="478" width="160" height="100" rx="6" fill="#d5e8d4" stroke="#82b366"/>
   <text class="t" x="380" y="500">stream-simulator</text>
   <text class="d" x="380" y="518">Deployment ×1</text>
-  <text class="d" x="380" y="534">ffmpeg lavfi → .ts</text>
-  <text class="d" x="380" y="550">3 cameras · every 30 s</text>
+  <text class="d" x="380" y="534">ffmpeg → live HLS</text>
+  <text class="d" x="380" y="550">3 cameras · 4 s segments</text>
 
   <rect x="500" y="478" width="205" height="100" rx="6" fill="#d5e8d4" stroke="#82b366"/>
   <text class="t" x="602" y="500">archive-worker pod A</text>
@@ -160,10 +157,16 @@
   <text class="l" x="235" y="508" text-anchor="middle">apply</text>
 
   <!-- ===== Edges: browser ===== -->
-  <path class="e" d="M650,76 V112 H420 V170"/>
-  <text class="l" x="535" y="108" text-anchor="middle">HTTP :30080</text>
-  <path class="e" d="M760,76 V170" style="marker-start:url(#a)"/>
-  <text class="l" x="766" y="96">REST + SSE</text>
+  <path class="e" d="M710,76 V112 H420 V170" style="marker-start:url(#a)"/>
+  <text class="l" x="565" y="108" text-anchor="middle">http://localhost:8080</text>
+  <path class="e" d="M520,207 H600"/>
+  <text class="l" x="560" y="200" text-anchor="middle">/api</text>
+
+  <!-- nginx reads live HLS and archived clips from the shared volumes -->
+  <path d="M380,705 V722 H290" fill="none" stroke="#000" stroke-width="1.2"/>
+  <path d="M580,705 V722 H380" fill="none" stroke="#000" stroke-width="1.2"/>
+  <path class="e" d="M290,722 V215 H320"/>
+  <text class="l" x="286" y="420" transform="rotate(-90 286 420)" text-anchor="middle">/media · live HLS + clips · read-only</text>
 
   <!-- ===== Edges: api-gateway ===== -->
   <path class="e" d="M820,205 H1025"/>
@@ -176,8 +179,6 @@
   <text class="l" x="979" y="436" text-anchor="end">SQL reads</text>
 
   <!-- ===== Edges: Kafka ↔ workers ===== -->
-  <path class="e k" d="M420,478 V376"/>
-  <text class="l" x="426" y="432">publish</text>
   <path class="e k" d="M635,376 V425 H602 V478"/>
   <path class="e k" d="M635,425 H842 V478"/>
   <text class="l" x="740" y="419" text-anchor="middle">consumer group: archive-workers</text>

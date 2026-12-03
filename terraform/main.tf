@@ -2,14 +2,14 @@
 # Track: Local (kind on developer machine)
 #
 # What this provisions:
-#   - kind cluster (via local-exec)
-#   - Kubernetes namespace, ConfigMap, Secrets (via kubernetes provider)
-#   - PersistentVolumeClaims
+#   - kind cluster (via local-exec), UI published on http://localhost:8080
+#   - namespace, ConfigMap, Secret
+#   - volumes: 2 shared RWX volumes (live segments, archive) + Postgres RWO volume
+# Workloads live in ../k8s and are applied with kubectl (scripts/start.ps1 does both).
 #
-# Prerequisites: kind, kubectl installed locally.
-# Usage:
+# Usage (two steps: the kubernetes provider needs the cluster to exist):
 #   terraform init
-#   terraform plan
+#   terraform apply -target=null_resource.kubeconfig_update
 #   terraform apply
 
 terraform {
@@ -22,10 +22,6 @@ terraform {
     null = {
       source  = "hashicorp/null"
       version = "~> 3.2"
-    }
-    local = {
-      source  = "hashicorp/local"
-      version = "~> 2.5"
     }
   }
 }
@@ -85,7 +81,6 @@ resource "kubernetes_config_map" "app_config" {
 
   data = {
     KAFKA_BROKERS        = "kafka:9092"
-    KAFKA_SEGMENTS_TOPIC = "stream-segments"
     KAFKA_REQUESTS_TOPIC = "archive-requests"
     KAFKA_UPDATES_TOPIC  = "job-updates"
     KAFKA_GROUP_ID       = "archive-workers"
@@ -93,13 +88,11 @@ resource "kubernetes_config_map" "app_config" {
     POSTGRES_DATABASE    = "absolvid"
     POSTGRES_USER        = "absolvid"
     POSTGRES_PORT        = "5432"
-    STORAGE_TYPE         = "local"
     LOCAL_SEGMENTS_PATH  = "/data/segments"
     LOCAL_ARCHIVE_PATH   = "/data/archive"
     WORK_DIR             = "/tmp/archive-work"
-    SEGMENT_INTERVAL_MS  = tostring(var.segment_interval_ms)
     SEGMENT_DURATION_S   = tostring(var.segment_duration_s)
-    FFMPEG_CMD           = "ffmpeg"
+    ARCHIVE_WINDOW_S     = tostring(var.archive_window_s)
     K8S_NAMESPACE        = var.namespace
   }
 }
@@ -117,8 +110,6 @@ resource "kubernetes_secret" "app_secrets" {
 
   data = {
     POSTGRES_PASSWORD = var.postgres_password
-    S3_ACCESS_KEY     = var.minio_access_key
-    S3_SECRET_KEY     = var.minio_secret_key
   }
 }
 
@@ -174,7 +165,6 @@ locals {
 }
 
 # ── postgres volume (ReadWriteOnce, dynamic) ──────────────────────────────
-
 resource "kubernetes_persistent_volume_claim" "postgres" {
   depends_on = [kubernetes_namespace.absolvid]
 

@@ -1,235 +1,82 @@
 # AbsolvID — Video Archive Platform
 
-> **SDT-316 Final Project — Infrastructure & DevOps**  
-> Application logic adapted from *AbsolutVideoService* (personal GitLab, Video Systems course).  
-> All DevOps work — Dockerfile, pipeline, Terraform, Kubernetes manifests — is new, written for this course.
+> **SDT-316 Final Project — Infrastructure & DevOps.** Application logic adapted from *AbsolutVideoService* (personal GitLab, Video Systems course). All DevOps work (Dockerfiles, pipeline, Terraform, Kubernetes manifests) is new, written for this course.
 
-A cloud-native video surveillance archive platform. Three simulated camera streams. Click **Archive** — watch Kafka queue the job, ffmpeg convert `.ts → .mp4`, the result land in PostgreSQL. Click **Kill Pod** — watch Kubernetes self-heal in under 30 seconds.
+Three cameras stream live. An operator clicks **Archive clip**, and the last minute of that camera's real recording is cut into an `.mp4`, indexed in PostgreSQL and becomes playable in the browser. Archive work runs on two Kafka-fed worker replicas on separate nodes, so killing one (**Simulate a pod failure**) does not stop archiving.
 
----
+![Architecture](docs/architecture.png)
 
-## Architecture
+## Quick start
 
-```
-┌───────────────────────────────────────────────────────────────────┐
-│                       Browser (React SPA)                          │
-│   3 stream cards (Canvas)  │  Pipeline monitor (SSE)  │  Chaos 🐒 │
-└───────────────────────────────────┬───────────────────────────────┘
-                                    │ REST + SSE
-                         ┌──────────▼──────────┐
-                         │     api-gateway      │  ×2 replicas
-                         │  Express + K8s API   │  NodePort :30000
-                         └──┬─────────────┬────┘
-               Kafka         │             │ Kafka
-         archive-requests    ▼             ▲ job-updates
-                    ┌──────────────┐       │
-                    │   archive-   │  ×2 replicas  ← chaos target
-                    │    worker    │
-                    │  .ts→.mp4    │
-                    └──┬─────┬────┘
-                       │     │
-                  PVC  │  PostgreSQL  (metadata + job status)
-              (video   │  (archived_videos, archive_jobs tables)
-               files)  │
-                    ┌──▼────────────┐
-                    │stream-simulator│  ×1 replica
-                    │ ffmpeg lavfi   │
-                    │ → .ts segments │
-                    └───────────────┘
-                    Kafka: stream-segments
+Needs Docker Desktop (running, ≥ 6 GB memory), kind, kubectl and Terraform ≥ 1.6. Port 8080 must be free.
+
+```powershell
+./scripts/start.ps1                     # cluster + images + workloads, opens http://localhost:8080 (~5 min first time)
+./scripts/start.ps1 -Service frontend   # rebuild and redeploy one service after a change
+./scripts/start.ps1 -FrontendDev        # UI with hot reload on http://localhost:5173 against the running cluster
+./scripts/stop.ps1                      # delete workloads, volumes and the cluster
 ```
 
-**Message flow for one archive operation:**
-
-```
-User clicks Archive
-  → POST /api/archive  (api-gateway)
-  → Kafka topic: archive-requests  { jobId, cameraId }
-  → archive-worker picks up message
-      LISTING   → lists .ts files on PVC
-      DOWNLOADING → copies to /tmp/work
-      CONVERTING → ffmpeg concat .ts → .mp4
-      UPLOADING  → writes .mp4 to PVC
-      STORING   → INSERT into PostgreSQL
-      COMPLETED → Kafka topic: job-updates
-  → api-gateway SSE → browser
-  → "DB Results" tab updates
-```
-
----
-
-## Quick start — Docker Compose (no Kubernetes needed)
-
-```bash
-git clone https://github.com/mikhail2574/sdt-316-final
-cd sdt-316-final
-docker compose up --build
-```
-
-| Service | URL |
-|---------|-----|
-| Frontend UI | http://localhost:8080 |
-| API Gateway | http://localhost:3000 |
-
-> The stream-simulator starts generating `.ts` segments every 30 s automatically.  
-> Click **Archive** on any stream card to trigger the full pipeline.  
-> Storage: local filesystem (segments PVC + archive PVC). No MinIO required.
-
----
-
-## Kubernetes — local track (kind)
-
-### Prerequisites
-
-| Tool | Install |
+| Tool | Install (Windows) |
 |------|---------|
 | Docker Desktop | https://docs.docker.com/desktop/ |
-| kind | `winget install Kubernetes.kind` or https://kind.sigs.k8s.io |
+| kind | `winget install Kubernetes.kind` |
 | kubectl | `winget install Kubernetes.kubectl` |
-| Terraform ≥ 1.6 | https://developer.hashicorp.com/terraform/install |
+| Terraform | `winget install Hashicorp.Terraform` |
 
-### Step 1 — Provision cluster with Terraform
+**Real footage:** the cameras show a generated test feed with camera name and clock. Put `cam-1.mp4` … `cam-3.mp4` into `services/stream-simulator/sources/` and run `./scripts/start.ps1 -Service stream-simulator` to loop real video instead.
 
-```bash
-cd terraform
-terraform init
-terraform plan          # review: cluster + namespace + configmap + secret + PVCs
-terraform apply -auto-approve
+## How data flows
+
+```
+stream-simulator ── ffmpeg, one process per camera ──► segments volume
+                    cam-N.m3u8 (live playlist) + cam-N_<epoch>.ts (4 s, ~3 min kept)
+
+Browser ◄── nginx /media/live/  ◄── segments volume                (live view, hls.js)
+
+Browser ── POST /api/archive ──► api-gateway ──► Kafka archive-requests
+                                                     │
+                     archive-worker (×2, one per node) ◄┘
+                       copy last 60 s of segments → ffmpeg concat → .mp4
+                       → archive volume + PostgreSQL (archive_jobs, archived_videos)
+                       → Kafka job-updates ──► api-gateway ──SSE──► Browser (progress)
+
+Browser ◄── nginx /media/archive/ ◄── archive volume              (play / download)
 ```
 
-Expected output:
-```
-null_resource.kind_cluster: Creating...
-kubernetes_namespace.absolvid: Creating...
-kubernetes_config_map.app_config: Creating...
-...
-Apply complete! Resources: 7 added, 0 changed, 0 destroyed.
+Terraform owns the cluster and everything stateful (namespace, ConfigMap, Secret, volumes); `k8s/` holds only the workloads. Manual steps without the script are in [`docs/runbook.md`](docs/runbook.md).
 
-Outputs:
-  cluster_name     = "absolvid"
-  frontend_url     = "http://localhost:30080"
-  api_url          = "http://localhost:30000"
-```
+## Resilience and security
 
-### Step 2 — Build and push images
+| | |
+|---|---|
+| Worker failover | 2 replicas, one per node, PDB `minAvailable: 1`; SIGTERM leaves the Kafka group at once; offsets commit only after a finished job, so interrupted jobs are redone |
+| Startup | HTTP probes answer immediately; `/ready` gates traffic until DB/Kafka are connected; Kafka topics are created on start |
+| Access | only `api-gateway` has a Kubernetes token (list/delete pods in its namespace); API is internal, reachable only through nginx |
+| Input / output | unknown cameras rejected (camera id becomes a file path); DB errors are logged, not returned; CSP and security headers in nginx |
+| Containers | non-root users, resource limits, liveness/readiness probes |
 
-Build and push to GHCR (CI does this automatically on `main`):
+## CI/CD
 
-```bash
-# Build all four images
-docker build -t ghcr.io/mikhail2574/absolvid-stream-simulator:latest services/stream-simulator
-docker build -t ghcr.io/mikhail2574/absolvid-archive-worker:latest   services/archive-worker
-docker build -t ghcr.io/mikhail2574/absolvid-api-gateway:latest      services/api-gateway
-docker build -t ghcr.io/mikhail2574/absolvid-frontend:latest         services/frontend
+`.github/workflows/ci.yml`, on every push and pull request:
 
-# Push (requires: echo $CR_PAT | docker login ghcr.io -u USERNAME --password-stdin)
-docker push ghcr.io/mikhail2574/absolvid-stream-simulator:latest
-docker push ghcr.io/mikhail2574/absolvid-archive-worker:latest
-docker push ghcr.io/mikhail2574/absolvid-api-gateway:latest
-docker push ghcr.io/mikhail2574/absolvid-frontend:latest
-```
-
-Or load directly into kind (no push needed):
-
-```bash
-for svc in stream-simulator archive-worker api-gateway frontend; do
-  docker build -t absolvid-$svc:local services/$svc
-  kind load docker-image absolvid-$svc:local --name absolvid
-done
-# Then change imagePullPolicy to Never and image to absolvid-<svc>:local in k8s/*.yaml
-```
-
-### Step 3 — Deploy
-
-```bash
-# Patch image references if using GHCR
-sed -i 's|GITHUB_USER|mikhail2574|g' k8s/*.yaml
-
-kubectl apply -f k8s/
-kubectl rollout status deployment -n absolvid --timeout=120s
-```
-
-### Step 4 — Open the UI
-
-```bash
-kubectl port-forward -n absolvid svc/frontend    8080:80  &
-kubectl port-forward -n absolvid svc/api-gateway 3000:3000 &
-```
-
-Open http://localhost:8080
-
-### Teardown (required for submission)
-
-```bash
-cd terraform && terraform destroy -auto-approve
-```
-
-The `plan` and `destroy` evidence is in [`docs/write-up.md`](docs/write-up.md).
-
----
-
-## CI/CD Pipeline
-
-`.github/workflows/ci.yml` — triggered on every push and pull request.
-
-| Job | Runs when | What it does |
-|-----|-----------|-------------|
-| lint | always | `tsc --noEmit` on all 4 services |
-| test | after lint | Jest with `--passWithNoTests`, uploads coverage artifact |
-| build | `main` only | Multi-stage Docker build, push to GHCR with SHA + `latest` tags |
-| validate-k8s | always | `kubeconform --strict` on all manifests |
-| validate-terraform | always | `terraform validate` |
-
-Images are only pushed on `main`, so PRs only lint and test — cheaper and faster.
-
-Red and green runs are in [`docs/write-up.md`](docs/write-up.md).
-
----
-
-## Chaos Monkey demonstration
-
-1. Ensure at least 2 `archive-worker` pods are running:
-   ```bash
-   kubectl get pods -n absolvid -l app=archive-worker
-   ```
-2. Start an archive job from the UI.
-3. Click **💀 Kill Pod** while the job is running.
-4. Watch:
-   - The killed pod disappears from the pod list in the UI.
-   - Kubernetes schedules a replacement pod automatically.
-   - The surviving replica re-takes the Kafka message (consumer group rebalance).
-   - The job completes on the surviving pod.
-5. `PodDisruptionBudget` (`k8s/10-pdb.yaml`) guarantees `minAvailable: 1` during node drains.
-
-Measured timings, single points of failure and the cost estimate are in [`docs/write-up.md`](docs/write-up.md).
-
----
-
-## Image sizes
-
-| Image | Base | Final size |
-|-------|------|-----------|
-| stream-simulator | node:20-alpine + ffmpeg | ~125 MB |
-| archive-worker | node:20-alpine + ffmpeg | ~125 MB |
-| api-gateway | node:20-alpine | ~82 MB |
-| frontend | nginx:1.27-alpine | ~24 MB |
-
-Multi-stage builds keep `devDependencies` and TypeScript compiler out of the final image.
-
----
+| Job | What it does |
+|-----|-------------|
+| Lint | `tsc --noEmit` in all 4 services |
+| Test | Jest / Vitest in all 4 services |
+| Validate | `kubeconform -strict` on `k8s/`, `terraform validate` |
+| Build | multi-stage Docker builds pushed to GHCR (`main` only) |
 
 ## Repository layout
 
 ```
-sdt-316-final/
-├── services/
-│   ├── stream-simulator/   # generates .ts segments, Kafka producer
-│   ├── archive-worker/     # Kafka consumer, ffmpeg, PostgreSQL
-│   ├── api-gateway/        # REST API, SSE, chaos endpoint
-│   └── frontend/           # React + Vite demo UI
-├── k8s/                    # Kubernetes manifests (numbered, apply in order)
-├── terraform/              # IaC: kind cluster + K8s resources
-├── .github/workflows/      # CI/CD pipeline
-├── docs/                   # product definition, runbook, architecture
-└── docker-compose.yml      # local dev stack
+services/stream-simulator   live camera feeds (ffmpeg → HLS)
+services/archive-worker     Kafka consumer: segments → .mp4 → PostgreSQL
+services/api-gateway        REST API, SSE, pod list and chaos endpoint
+services/frontend           React UI + nginx (static files, /api proxy, /media)
+k8s/                        workloads: Kafka, Postgres, 4 services, PDBs
+terraform/                  kind cluster, namespace, config, secret, volumes
+scripts/                    start.ps1 / stop.ps1
+docs/                       product definition, write-up, runbook, architecture
+evidence/                   captured terraform, failover and end-to-end output
 ```

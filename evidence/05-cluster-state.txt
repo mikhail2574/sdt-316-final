@@ -1,0 +1,58 @@
+﻿# Cluster state before terraform destroy (2026-12-03 00:13)
+
+> kubectl get nodes -L topology.kubernetes.io/zone
+NAME                     STATUS   ROLES           AGE   VERSION   ZONE
+absolvid-control-plane   Ready    control-plane   36m   v1.37.0   
+absolvid-worker          Ready    <none>          35m   v1.37.0   zone-a
+absolvid-worker2         Ready    <none>          35m   v1.37.0   zone-b
+
+> kubectl get pods -n absolvid -o wide
+NAME                               READY   STATUS    RESTARTS      AGE     IP            NODE               NOMINATED NODE   READINESS GATES
+api-gateway-67695d9dbf-d7gnh       1/1     Running   0             24m     10.244.2.6    absolvid-worker2   <none>           <none>
+api-gateway-67695d9dbf-t5tn4       1/1     Running   0             23m     10.244.1.9    absolvid-worker    <none>           <none>
+archive-worker-c46f6dd9c-hz4v6     1/1     Running   0             102s    10.244.1.14   absolvid-worker    <none>           <none>
+archive-worker-c46f6dd9c-lnt2r     1/1     Running   0             2m37s   10.244.2.11   absolvid-worker2   <none>           <none>
+frontend-74d455f9cc-9jcdl          1/1     Running   1 (13m ago)   31m     10.244.1.6    absolvid-worker    <none>           <none>
+frontend-74d455f9cc-d8v88          1/1     Running   0             31m     10.244.2.5    absolvid-worker2   <none>           <none>
+kafka-577459948-n2wsd              1/1     Running   0             31m     10.244.2.2    absolvid-worker2   <none>           <none>
+postgres-858df7f7c4-m5vkg          1/1     Running   0             31m     10.244.1.7    absolvid-worker    <none>           <none>
+stream-simulator-bf785f489-cctsb   1/1     Running   0             14m     10.244.1.11   absolvid-worker    <none>           <none>
+
+> kubectl get svc,pdb -n absolvid
+NAME                       TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)          AGE
+service/api-gateway        NodePort    10.96.234.0     <none>        3000:30000/TCP   31m
+service/archive-worker     ClusterIP   10.96.182.201   <none>        3002/TCP         31m
+service/frontend           NodePort    10.96.207.110   <none>        80:30080/TCP     31m
+service/kafka              ClusterIP   10.96.56.114    <none>        9092/TCP         31m
+service/postgres           ClusterIP   10.96.5.24      <none>        5432/TCP         31m
+service/stream-simulator   ClusterIP   10.96.14.131    <none>        3001/TCP         31m
+
+NAME                                            MIN AVAILABLE   MAX UNAVAILABLE   ALLOWED DISRUPTIONS   AGE
+poddisruptionbudget.policy/api-gateway-pdb      1               N/A               1                     31m
+poddisruptionbudget.policy/archive-worker-pdb   1               N/A               1                     31m
+
+> kubectl get pv,pvc -n absolvid
+NAME                                                        CAPACITY   ACCESS MODES   RECLAIM POLICY   STATUS   CLAIM                   STORAGECLASS      VOLUMEATTRIBUTESCLASS   REASON   AGE
+persistentvolume/absolvid-archive                           5Gi        RWX            Retain           Bound    absolvid/archive-pvc    absolvid-shared   <unset>                          35m
+persistentvolume/absolvid-segments                          2Gi        RWX            Retain           Bound    absolvid/segments-pvc   absolvid-shared   <unset>                          35m
+persistentvolume/pvc-10d5cd3d-e686-4474-bad9-5ab869c668af   2Gi        RWO            Delete           Bound    absolvid/postgres-pvc   standard          <unset>                          31m
+
+NAME                                 STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS      VOLUMEATTRIBUTESCLASS   AGE
+persistentvolumeclaim/archive-pvc    Bound    absolvid-archive                           5Gi        RWX            absolvid-shared   <unset>                 35m
+persistentvolumeclaim/postgres-pvc   Bound    pvc-10d5cd3d-e686-4474-bad9-5ab869c668af   2Gi        RWO            standard          <unset>                 35m
+persistentvolumeclaim/segments-pvc   Bound    absolvid-segments                          2Gi        RWX            absolvid-shared   <unset>                 35m
+
+> SELECT status, count(*) FROM archive_jobs GROUP BY status
+  status   | count 
+-----------+-------
+ COMPLETED |    62
+(1 row)
+
+
+> SELECT count(*), sum(file_size_bytes) FROM archived_videos
+ videos |  bytes  
+--------+---------
+     62 | 9692784
+(1 row)
+
+

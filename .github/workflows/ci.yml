@@ -59,7 +59,7 @@ jobs:
     needs: [lint, lint-frontend]
     strategy:
       matrix:
-        service: [stream-simulator, archive-worker, api-gateway]
+        service: [stream-simulator, archive-worker, api-gateway, frontend]
     steps:
       - uses: actions/checkout@v4
 

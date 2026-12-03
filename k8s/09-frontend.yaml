@@ -3,9 +3,7 @@ kind: Deployment
 metadata:
   name: frontend
   namespace: absolvid
-  labels:
-    app: frontend
-    version: "1.0"
+  labels: { app: frontend }
 spec:
   replicas: 2
   selector:
@@ -14,24 +12,35 @@ spec:
     metadata:
       labels: { app: frontend }
     spec:
+      automountServiceAccountToken: false
       containers:
         - name: frontend
           image: absolvid-frontend:local   # built locally and loaded with `kind load docker-image`
           imagePullPolicy: Never
           ports:
             - { containerPort: 80 }
+          # nginx serves live HLS and archived clips straight from the shared volumes
+          volumeMounts:
+            - { name: segments, mountPath: /data/segments, readOnly: true }
+            - { name: archive,  mountPath: /data/archive,  readOnly: true }
           resources:
             requests: { cpu: 50m,  memory: 64Mi }
-            limits:   { cpu: 200m, memory: 128Mi }
+            limits:   { cpu: 500m, memory: 128Mi }
           livenessProbe:
             httpGet: { path: /health, port: 80 }
-            initialDelaySeconds: 10
+            initialDelaySeconds: 5
             periodSeconds: 10
           readinessProbe:
             httpGet: { path: /health, port: 80 }
-            initialDelaySeconds: 5
+            initialDelaySeconds: 2
             periodSeconds: 5
+      volumes:
+        - name: segments
+          persistentVolumeClaim: { claimName: segments-pvc }
+        - name: archive
+          persistentVolumeClaim: { claimName: archive-pvc }
 ---
+# NodePort 30080 is mapped to http://localhost:8080 by terraform/kind-config.yaml
 apiVersion: v1
 kind: Service
 metadata:

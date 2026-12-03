@@ -1,0 +1,22 @@
+﻿
+# (in a second terminal, to release the PVCs held by running pods)
+> kubectl delete -f k8s/
+
+deployment.apps "kafka" deleted from absolvid namespace
+service "kafka" deleted from absolvid namespace
+deployment.apps "postgres" deleted from absolvid namespace
+service "postgres" deleted from absolvid namespace
+deployment.apps "stream-simulator" deleted from absolvid namespace
+service "stream-simulator" deleted from absolvid namespace
+deployment.apps "archive-worker" deleted from absolvid namespace
+service "archive-worker" deleted from absolvid namespace
+serviceaccount "archive-worker-sa" deleted from absolvid namespace
+role.rbac.authorization.k8s.io "pod-manager" deleted from absolvid namespace
+rolebinding.rbac.authorization.k8s.io "api-gateway-pod-manager" deleted from absolvid namespace
+serviceaccount "api-gateway-sa" deleted from absolvid namespace
+deployment.apps "api-gateway" deleted from absolvid namespace
+service "api-gateway" deleted from absolvid namespace
+deployment.apps "frontend" deleted from absolvid namespace
+service "frontend" deleted from absolvid namespace
+poddisruptionbudget.policy "archive-worker-pdb" deleted from absolvid namespace
+poddisruptionbudget.policy "api-gateway-pdb" deleted from absolvid namespace

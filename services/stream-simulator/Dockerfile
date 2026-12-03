@@ -11,8 +11,8 @@ RUN npm run build
 # ── stage 2: runtime ──────────────────────────────────────────────────────
 FROM node:20-alpine
 
-# ffmpeg for segment generation
-RUN apk add --no-cache ffmpeg
+# ffmpeg encodes the feeds; fonts are needed for the on-screen camera name and clock
+RUN apk add --no-cache ffmpeg fontconfig font-dejavu
 
 WORKDIR /app
 ENV NODE_ENV=production
@@ -21,6 +21,8 @@ COPY package*.json ./
 RUN npm ci --ignore-scripts --omit=dev
 
 COPY --from=builder /app/dist ./dist
+# optional real footage: sources/cam-1.mp4 … cam-3.mp4 are looped instead of the test feed
+COPY sources/ ./sources/
 
 RUN mkdir -p /data/segments && \
     addgroup -g 1001 appgroup && \
@@ -30,7 +32,4 @@ RUN mkdir -p /data/segments && \
 USER appuser
 
 EXPOSE 3001
-HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=3 \
-  CMD wget -qO- http://localhost:3001/health || exit 1
-
 CMD ["node", "dist/simulator.js"]

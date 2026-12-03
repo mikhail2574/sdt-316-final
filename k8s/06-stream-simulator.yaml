@@ -3,17 +3,17 @@ kind: Deployment
 metadata:
   name: stream-simulator
   namespace: absolvid
-  labels:
-    app: stream-simulator
-    version: "1.0"
+  labels: { app: stream-simulator }
 spec:
   replicas: 1
+  strategy: { type: Recreate }   # one recorder per camera at a time
   selector:
     matchLabels: { app: stream-simulator }
   template:
     metadata:
       labels: { app: stream-simulator }
     spec:
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 1001
@@ -40,18 +40,16 @@ spec:
           volumeMounts:
             - { name: segments, mountPath: /data/segments }
           resources:
-            requests: { cpu: 200m, memory: 256Mi }
-            limits:   { cpu: 1000m, memory: 512Mi }
+            requests: { cpu: 300m, memory: 192Mi }
+            limits:   { cpu: 1500m, memory: 512Mi }
           livenessProbe:
             httpGet: { path: /health, port: 3001 }
-            initialDelaySeconds: 30
+            initialDelaySeconds: 10
             periodSeconds: 15
-            failureThreshold: 3
           readinessProbe:
             httpGet: { path: /ready, port: 3001 }
-            initialDelaySeconds: 10
-            periodSeconds: 10
-            failureThreshold: 5
+            initialDelaySeconds: 3
+            periodSeconds: 5
       volumes:
         - name: segments
           persistentVolumeClaim: { claimName: segments-pvc }

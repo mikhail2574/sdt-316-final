@@ -1,96 +1,73 @@
 import request from 'supertest';
-import { createApp, CAMERAS, buildSegmentFilename } from '../app';
+import { createApp, CAMERAS, buildFfmpegArgs } from '../app';
 
-// ── createApp / HTTP routes ────────────────────────────────────────────────
+const running = (n: number) => createApp({ runningStreams: () => n });
 
 describe('GET /health', () => {
   it('returns 200 with status ok', async () => {
-    const app = createApp({ kafkaReady: false });
-    const res = await request(app).get('/health');
+    const res = await request(running(0)).get('/health');
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ status: 'ok', service: 'stream-simulator' });
   });
 });
 
 describe('GET /ready', () => {
-  it('returns 503 when kafka is not ready', async () => {
-    const app = createApp({ kafkaReady: false });
-    const res = await request(app).get('/ready');
+  it('returns 503 until every camera stream is running', async () => {
+    const res = await request(running(CAMERAS.length - 1)).get('/ready');
     expect(res.status).toBe(503);
-    expect(res.body.reason).toMatch(/kafka/i);
+    expect(res.body).toMatchObject({ running: CAMERAS.length - 1, expected: CAMERAS.length });
   });
 
-  it('returns 200 when kafka is ready', async () => {
-    const app = createApp({ kafkaReady: true });
-    const res = await request(app).get('/ready');
+  it('returns 200 when all streams are running', async () => {
+    const res = await request(running(CAMERAS.length)).get('/ready');
     expect(res.status).toBe(200);
     expect(res.body.status).toBe('ready');
   });
 });
 
 describe('GET /cameras', () => {
-  it('returns exactly 3 cameras', async () => {
-    const app = createApp({ kafkaReady: false });
-    const res = await request(app).get('/cameras');
+  it('lists cam-1, cam-2, cam-3 with labels', async () => {
+    const res = await request(running(0)).get('/cameras');
     expect(res.status).toBe(200);
-    expect(res.body).toHaveLength(3);
-  });
-
-  it('each camera has id, color and label', async () => {
-    const app = createApp({ kafkaReady: false });
-    const res = await request(app).get('/cameras');
-    for (const cam of res.body) {
-      expect(cam).toHaveProperty('id');
-      expect(cam).toHaveProperty('color');
-      expect(cam).toHaveProperty('label');
-    }
-  });
-
-  it('camera ids are cam-1, cam-2, cam-3', async () => {
-    const app = createApp({ kafkaReady: false });
-    const res = await request(app).get('/cameras');
-    const ids = res.body.map((c: { id: string }) => c.id);
-    expect(ids).toEqual(['cam-1', 'cam-2', 'cam-3']);
+    expect(res.body.map((c: { id: string }) => c.id)).toEqual(['cam-1', 'cam-2', 'cam-3']);
+    for (const cam of res.body) expect(cam.label.length).toBeGreaterThan(0);
   });
 });
 
-// ── CAMERAS constant ───────────────────────────────────────────────────────
+describe('buildFfmpegArgs', () => {
+  const opts = { outDir: '/data/segments', segmentSeconds: 4, keepSegments: 45 };
+  const args = buildFfmpegArgs(CAMERAS[0], opts);
+  const after = (flag: string) => args[args.indexOf(flag) + 1];
 
-describe('CAMERAS constant', () => {
-  it('has 3 entries', () => {
-    expect(CAMERAS).toHaveLength(3);
+  it('writes an HLS playlist named after the camera', () => {
+    expect(args[args.length - 1]).toBe('/data/segments/cam-1.m3u8');
+    expect(after('-f')).toBe('lavfi');
+    expect(args).toContain('hls');
   });
 
-  it('no duplicate ids', () => {
-    const ids = CAMERAS.map(c => c.id);
-    expect(new Set(ids).size).toBe(ids.length);
+  it('names segments <camera>_<epoch>.ts so they sort chronologically', () => {
+    expect(after('-hls_segment_filename')).toBe('/data/segments/cam-1_%s.ts');
+    expect(after('-strftime')).toBe('1');
   });
 
-  it('each camera has a non-empty label', () => {
-    for (const cam of CAMERAS) {
-      expect(cam.label.length).toBeGreaterThan(0);
-    }
-  });
-});
-
-// ── buildSegmentFilename ───────────────────────────────────────────────────
-
-describe('buildSegmentFilename', () => {
-  it('formats as <cameraId>_<timestamp>.ts', () => {
-    const name = buildSegmentFilename('cam-1', 1700000000000);
-    expect(name).toBe('cam-1_1700000000000.ts');
+  it('uses the configured segment length and retention', () => {
+    expect(after('-hls_time')).toBe('4');
+    expect(after('-hls_delete_threshold')).toBe('45');
+    expect(after('-force_key_frames')).toBe('expr:gte(t,n_forced*4)');
   });
 
-  it('uses the provided cameraId', () => {
-    expect(buildSegmentFilename('cam-3', 123)).toMatch(/^cam-3_/);
+  it('writes segments atomically (temp_file) and deletes old ones', () => {
+    expect(after('-hls_flags')).toContain('temp_file');
+    expect(after('-hls_flags')).toContain('delete_segments');
   });
 
-  it('always ends in .ts', () => {
-    expect(buildSegmentFilename('cam-2', 999)).toMatch(/\.ts$/);
+  it('loops a source video forever when one is provided', () => {
+    const withSource = buildFfmpegArgs(CAMERAS[1], { ...opts, source: '/app/sources/cam-2.mp4' });
+    expect(withSource).toEqual(expect.arrayContaining(['-stream_loop', '-1', '-i', '/app/sources/cam-2.mp4']));
+    expect(withSource).not.toContain('lavfi');
   });
 
-  it('timestamp appears in the filename', () => {
-    const ts = Date.now();
-    expect(buildSegmentFilename('cam-1', ts)).toContain(String(ts));
+  it('overlays the camera name on the picture', () => {
+    expect(after('-vf')).toContain("CAM-1 ENTRANCE");
   });
 });

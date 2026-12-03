@@ -10,6 +10,11 @@ kubeadmConfigPatches:
     failCgroupV1: false
 nodes:
   - role: control-plane
+    # publishes the frontend NodePort on the host: http://localhost:8080
+    extraPortMappings:
+      - containerPort: 30080
+        hostPort: 8080
+        listenAddress: "127.0.0.1"
   # Both workers mount the same host folder, which backs the ReadWriteMany
   # PersistentVolumes (segments + archive) that Terraform creates.
   - role: worker

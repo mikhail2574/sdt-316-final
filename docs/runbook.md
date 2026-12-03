@@ -17,11 +17,17 @@ docker info         # daemon running, >= 6 GB memory for Docker
 
 ### Full deploy from scratch
 
-```bash
-# 1. Clone
-git clone https://github.com/mikhail2574/sdt-316-final && cd sdt-316-final
+```powershell
+git clone https://github.com/mikhail2574/sdt-316-final; cd sdt-316-final
+./scripts/start.ps1          # does all steps below and opens http://localhost:8080
+```
 
-# 2. Provision infrastructure (two steps: the kubernetes provider
+Redeploy one service after a code change: `./scripts/start.ps1 -Service <name>`.
+
+The same steps by hand:
+
+```bash
+# 1. Provision infrastructure (two steps: the kubernetes provider
 #    cannot be configured until the kind cluster exists)
 cd terraform
 terraform init
@@ -29,21 +35,18 @@ terraform apply -target=null_resource.kubeconfig_update   # kind cluster: 1 cont
 terraform apply                                           # namespace, ConfigMap, Secret, volumes
 cd ..
 
-# 3. Build images and load them into kind (no registry needed)
+# 2. Build images and load them into kind (no registry needed)
 for svc in stream-simulator archive-worker api-gateway frontend; do
   docker build -t absolvid-$svc:local services/$svc
   kind load docker-image absolvid-$svc:local --name absolvid
 done
 
-# 4. Deploy workloads (k8s/ holds only workloads; Terraform owns namespace/config/volumes)
+# 3. Deploy workloads (k8s/ holds only workloads; Terraform owns namespace/config/volumes)
 kubectl apply -f k8s/
 kubectl rollout status deployment -n absolvid --timeout=300s
-
-# 5. Open the UI (nginx proxies /api to api-gateway)
-kubectl port-forward -n absolvid svc/frontend 8080:80
 ```
 
-Open http://localhost:8080
+Open http://localhost:8080 (kind maps host port 8080 to the frontend NodePort 30080).
 
 ---
 
@@ -98,8 +101,9 @@ kubectl logs <pod-name> -n absolvid --previous  # logs from crashed container
 ```
 
 Common causes:
-- `archive-worker` crashing → Kafka or PostgreSQL not reachable. Check those pods first.
-- `stream-simulator` crashing → ffmpeg not installed (should be in image) or `/data/segments` volume not mounted.
+- `archive-worker` not ready → Kafka or PostgreSQL not reachable. Check those pods first.
+- `stream-simulator` not ready → an ffmpeg feed keeps exiting; its logs show the ffmpeg error. A camera tile showing "No signal" means its playlist is missing: `kubectl exec -n absolvid deploy/stream-simulator -- ls /data/segments`.
+- Job fails with "No footage recorded" → the camera's feed is not writing segments (see above).
 
 ### 2. Is Kafka healthy?
 
@@ -108,7 +112,7 @@ kubectl exec -n absolvid deploy/kafka -- \
   /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
 ```
 
-Should list `stream-segments`, `archive-requests`, `job-updates`. If command hangs — Kafka is not ready (KRaft mode, no ZooKeeper).
+Should list `archive-requests` and `job-updates` (plus Kafka's internal `__consumer_offsets`). If command hangs — Kafka is not ready (KRaft mode, no ZooKeeper).
 
 Restart Kafka if needed:
 
@@ -166,7 +170,7 @@ kubectl logs -n absolvid <pod-name> --previous
 
 | Service | Endpoint | Expected |
 |---------|----------|---------|
-| stream-simulator | `GET :3001/health` | `{"status":"ok"}` |
+| stream-simulator | `GET :3001/ready` | `{"status":"ready","running":3}` |
 | archive-worker | `GET :3002/health` | `{"status":"ok","pod":"..."}` |
 | api-gateway | `GET :3000/health` | `{"status":"ok"}` |
 | frontend | `GET :80/health` | `ok` (plain text) |
@@ -182,11 +186,14 @@ kubectl exec -n absolvid deploy/api-gateway -- \
 
 ## Teardown
 
-```bash
-# Stop port-forwards
-kill %1 %2
+`./scripts/stop.ps1` does both steps:
 
-# Destroy everything
+```bash
+# 1. Delete workloads first: their pods hold the PVCs, and the
+#    pvc-protection finalizer blocks terraform destroy until they are gone
+kubectl delete -f k8s/ --wait
+
+# 2. Destroy volumes, config, namespace and the kind cluster
 cd terraform && terraform destroy -auto-approve
 ```
 

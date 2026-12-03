@@ -1,17 +1,41 @@
+# api-gateway is the only workload that talks to the Kubernetes API (pod list + chaos monkey),
+# so it is the only one with a ServiceAccount token, limited to pods in this namespace.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: api-gateway-sa
   namespace: absolvid
 ---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: pod-manager
+  namespace: absolvid
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: api-gateway-pod-manager
+  namespace: absolvid
+subjects:
+  - kind: ServiceAccount
+    name: api-gateway-sa
+    namespace: absolvid
+roleRef:
+  kind: Role
+  name: pod-manager
+  apiGroup: rbac.authorization.k8s.io
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: api-gateway
   namespace: absolvid
-  labels:
-    app: api-gateway
-    version: "1.0"
+  labels: { app: api-gateway }
 spec:
   replicas: 2
   selector:
@@ -24,7 +48,6 @@ spec:
       securityContext:
         runAsNonRoot: true
         runAsUser: 1001
-        fsGroup: 1001
       containers:
         - name: api-gateway
           image: absolvid-api-gateway:local   # built locally and loaded with `kind load docker-image`
@@ -32,8 +55,8 @@ spec:
           ports:
             - { containerPort: 3000 }
           envFrom:
-            - configMapRef:  { name: absolvid-config }
-            - secretRef:     { name: absolvid-secrets }
+            - configMapRef: { name: absolvid-config }
+            - secretRef:    { name: absolvid-secrets }
           env:
             - { name: PORT, value: "3000" }
           resources:
@@ -41,22 +64,22 @@ spec:
             limits:   { cpu: 500m, memory: 256Mi }
           livenessProbe:
             httpGet: { path: /health, port: 3000 }
-            initialDelaySeconds: 15
+            initialDelaySeconds: 10
             periodSeconds: 10
             failureThreshold: 3
           readinessProbe:
             httpGet: { path: /ready, port: 3000 }
-            initialDelaySeconds: 10
+            initialDelaySeconds: 3
             periodSeconds: 5
-            failureThreshold: 5
+            failureThreshold: 3
 ---
+# internal only: the browser reaches the API through the frontend's nginx (/api)
 apiVersion: v1
 kind: Service
 metadata:
   name: api-gateway
   namespace: absolvid
 spec:
-  type: NodePort
   selector: { app: api-gateway }
   ports:
-    - { port: 3000, targetPort: 3000, nodePort: 30000 }
+    - { port: 3000, targetPort: 3000 }

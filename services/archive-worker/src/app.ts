@@ -24,3 +24,15 @@ export function createApp(state: WorkerState) {
 
   return app;
 }
+
+/**
+ * The newest `count` finished segments of one camera, oldest first.
+ * Segment names are <camera>_<epoch>.ts, so a string sort is chronological;
+ * segments still being written end in .tmp and are skipped.
+ */
+export function pickRecentSegments(files: string[], cameraId: string, count: number): string[] {
+  return files
+    .filter(f => f.startsWith(`${cameraId}_`) && f.endsWith('.ts'))
+    .sort()
+    .slice(-count);
+}

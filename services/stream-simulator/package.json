@@ -1,34 +1,24 @@
 {
   "name": "stream-simulator",
   "version": "1.0.0",
-  "description": "Simulates 3 camera streams, generates .ts segments, publishes to Kafka",
+  "description": "Simulates 3 camera streams as continuous HLS (live playlist + .ts segments)",
   "main": "dist/simulator.js",
   "scripts": {
     "build": "tsc",
     "start": "node dist/simulator.js",
-    "dev": "ts-node src/simulator.ts",
-    "lint": "eslint src --ext .ts",
     "test": "jest"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.600.0",
-    "@aws-sdk/lib-storage": "^3.600.0",
-    "dotenv": "^16.4.5",
-    "express": "^4.18.3",
-    "kafkajs": "^2.2.4"
+    "express": "^4.18.3"
   },
   "devDependencies": {
     "@types/express": "^4.17.21",
     "@types/jest": "^29.5.12",
     "@types/node": "^20.14.0",
     "@types/supertest": "^7.2.1",
-    "@typescript-eslint/eslint-plugin": "^8.74.0",
-    "@typescript-eslint/parser": "^8.74.0",
-    "eslint": "^9.5.0",
     "jest": "^29.7.0",
     "supertest": "^7.3.2",
     "ts-jest": "^29.1.5",
-    "ts-node": "^10.9.2",
     "typescript": "^5.4.5"
   }
 }

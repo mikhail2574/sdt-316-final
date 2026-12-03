@@ -11,7 +11,7 @@ RUN npm run build
 # ── stage 2: runtime ──────────────────────────────────────────────────────
 FROM node:20-alpine
 
-# ffmpeg for .ts → .mp4 conversion
+# ffmpeg joins segments into .mp4, ffprobe measures the result
 RUN apk add --no-cache ffmpeg
 
 WORKDIR /app
@@ -30,7 +30,4 @@ RUN mkdir -p /data/segments /data/archive /tmp/archive-work && \
 USER appuser
 
 EXPOSE 3002
-HEALTHCHECK --interval=15s --timeout=5s --start-period=45s --retries=3 \
-  CMD wget -qO- http://localhost:3002/health || exit 1
-
 CMD ["node", "dist/worker.js"]

@@ -22,7 +22,7 @@ AbsolvID is a **video surveillance archive service** for small and medium busine
 | Entity | Description |
 |--------|-------------|
 | **Camera** | A logical video source (cam-1, cam-2, cam-3). In production: an IP camera; in this demo: simulated by ffmpeg. |
-| **Segment** | A short `.ts` file (5 s) produced continuously by the stream-simulator. Stored on a shared volume. |
+| **Segment** | A 4 s `.ts` piece of a camera's continuous live recording (HLS). About 3 minutes are kept on a shared volume; the browser plays the same segments live. |
 | **Archive Job** | A request to convert and package recent segments for a camera into one `.mp4`. Has a lifecycle: `PENDING → PROCESSING → CONVERTING → STORING → COMPLETED`. |
 | **Archived Video** | The finished `.mp4` file, referenced in PostgreSQL with its path, duration, and size. |
 | **Worker Pod** | A Kubernetes pod running the `archive-worker` service. Each job is processed by exactly one pod; the pod ID is recorded so we know which replica did the work. |
@@ -47,26 +47,25 @@ AbsolvID is a **video surveillance archive service** for small and medium busine
 **Actor:** operator (or the demo UI)  
 **Trigger:** `POST /api/archive { cameraId }`  
 **Flow:**
-1. api-gateway publishes to Kafka `archive-requests`
+1. api-gateway checks the camera and publishes to Kafka `archive-requests`
 2. archive-worker picks up the message
-3. Lists `.ts` segments on the shared PVC for that camera
-4. Downloads/copies them to a local temp dir
-5. Runs `ffmpeg -f concat` to produce a single `.mp4`
-6. Writes the file to the archive PVC
-7. Inserts a row into `archived_videos` in PostgreSQL
-8. Publishes status updates to `job-updates` → SSE → browser
+3. Takes the last 60 s of that camera's recorded segments and copies them to a temp dir
+4. Joins them with `ffmpeg` into one `.mp4` (no re-encoding) and measures it with `ffprobe`
+5. Writes the file to the archive volume
+6. Inserts a row into `archived_videos` in PostgreSQL
+7. Publishes status updates to `job-updates` → SSE → browser
 
-**Visible in the UI:** the Pipeline Events panel shows each step as it happens, with the pod name that processed it.
+**Visible in the UI:** progress on the camera tile and in the Activity tab, with the pod that did the work; the clip then appears in the Archive tab for playback and download.
 
 ### 2. Kill a worker pod (Chaos Monkey)
 
 **Actor:** operator (demo/test)  
-**Trigger:** `POST /api/chaos/kill-pod`  
+**Trigger:** "Simulate a pod failure" in the UI (`POST /api/chaos/kill-pod`)  
 **Flow:**
 1. api-gateway calls the Kubernetes API to delete a random `archive-worker` pod
-2. If a job was in progress, Kafka's consumer-group rebalances — the surviving replica picks up the uncommitted offset and re-processes the job
-3. Kubernetes schedules a replacement pod within ~10–15 s
-4. The UI shows the pod list recover in real time
+2. The pod finishes its current job, leaves the Kafka consumer group, and the surviving replica takes over all new requests
+3. Kubernetes starts a replacement pod at once (Ready after ~23 s in testing)
+4. The UI shows the pod stopping, the replacement starting, and archive jobs still completing
 
 **Purpose:** demonstrates that the system is fault-tolerant and that losing a worker pod does not lose the work.
 

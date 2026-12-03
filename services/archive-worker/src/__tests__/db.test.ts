@@ -6,8 +6,6 @@ jest.mock('pg', () => {
   return { Pool };
 });
 
-jest.mock('dotenv', () => ({ config: jest.fn() }));
-
 import { pool, upsertJob, insertArchivedVideo } from '../db';
 
 const mockQuery = (pool as unknown as { query: jest.Mock }).query;

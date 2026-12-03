@@ -1,0 +1,18 @@
+﻿# terraform plan after apply + kubectl apply -f k8s/ + failover test
+> terraform plan
+
+null_resource.kind_cluster: Refreshing state... [id=4740178168757312313]
+null_resource.kubeconfig_update: Refreshing state... [id=677778483926825120]
+kubernetes_namespace.absolvid: Refreshing state... [id=absolvid]
+kubernetes_persistent_volume.shared["segments"]: Refreshing state... [id=absolvid-segments]
+kubernetes_persistent_volume.shared["archive"]: Refreshing state... [id=absolvid-archive]
+kubernetes_persistent_volume_claim.postgres: Refreshing state... [id=absolvid/postgres-pvc]
+kubernetes_secret.app_secrets: Refreshing state... [id=absolvid/absolvid-secrets]
+kubernetes_config_map.app_config: Refreshing state... [id=absolvid/absolvid-config]
+kubernetes_persistent_volume_claim.shared["segments"]: Refreshing state... [id=absolvid/segments-pvc]
+kubernetes_persistent_volume_claim.shared["archive"]: Refreshing state... [id=absolvid/archive-pvc]
+
+No changes. Your infrastructure matches the configuration.
+
+Terraform has compared your real infrastructure against your configuration
+and found no differences, so no changes are needed.

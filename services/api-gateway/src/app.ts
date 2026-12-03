@@ -1,16 +1,23 @@
 import express, { Request, Response } from 'express';
-import cors from 'cors';
-import * as path from 'path';
+import { randomUUID } from 'crypto';
 import { Pool } from 'pg';
 import { Producer } from 'kafkajs';
-import { v4 as uuidv4 } from 'uuid';
 import * as k8s from '@kubernetes/client-node';
 
 export const CAMERAS = [
-  { id: 'cam-1', label: 'Camera 1 — Entrance',    color: '#e74c3c' },
-  { id: 'cam-2', label: 'Camera 2 — Parking',     color: '#2ecc71' },
-  { id: 'cam-3', label: 'Camera 3 — Server Room', color: '#3498db' },
+  { id: 'cam-1', label: 'Entrance',    color: '#e5484d' },
+  { id: 'cam-2', label: 'Parking',     color: '#30a46c' },
+  { id: 'cam-3', label: 'Server Room', color: '#3e63dd' },
 ];
+
+const CAMERA_IDS = new Set(CAMERAS.map(c => c.id));
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Never leak driver/SQL error text to clients; log it instead.
+function serverError(res: Response, err: unknown) {
+  console.error('[api] request failed:', (err as Error).message);
+  res.status(500).json({ error: 'Internal error' });
+}
 
 export type AppDeps = {
   db:       Pool;
@@ -21,14 +28,10 @@ export type AppDeps = {
   onSseClient?: (req: Request, res: Response) => void;
 };
 
-export function createApp(deps: AppDeps, frontendDist = '') {
+export function createApp(deps: AppDeps) {
   const app = express();
-  app.use(cors());
-  app.use(express.json());
-
-  if (frontendDist) {
-    app.use(express.static(frontendDist));
-  }
+  app.disable('x-powered-by');
+  app.use(express.json({ limit: '10kb' }));
 
   // ── health ────────────────────────────────────────────────────────────────
   app.get('/health', (_req, res) => {
@@ -52,29 +55,39 @@ export function createApp(deps: AppDeps, frontendDist = '') {
   app.post('/api/archive', async (req: Request, res: Response) => {
     const { cameraId } = req.body as { cameraId?: string };
     if (!cameraId) { res.status(400).json({ error: 'cameraId required' }); return; }
+    // the worker builds file paths from cameraId, so only known cameras are accepted
+    if (!CAMERA_IDS.has(cameraId)) { res.status(400).json({ error: 'Unknown camera' }); return; }
 
     const producer = deps.getProducer();
     if (!producer) { res.status(503).json({ error: 'Kafka not ready' }); return; }
 
-    const jobId  = uuidv4();
+    const jobId  = randomUUID();
     const payload = { jobId, cameraId, requestedAt: Date.now() };
 
-    await producer.send({
-      topic: process.env.KAFKA_REQUESTS_TOPIC ?? 'archive-requests',
-      messages: [{ key: jobId, value: JSON.stringify(payload) }],
-    });
+    try {
+      await producer.send({
+        topic: process.env.KAFKA_REQUESTS_TOPIC ?? 'archive-requests',
+        messages: [{ key: jobId, value: JSON.stringify(payload) }],
+      });
+    } catch (err) {
+      console.error('[api] kafka send failed:', (err as Error).message);
+      res.status(503).json({ error: 'Kafka unavailable, try again' });
+      return;
+    }
 
     try {
       await deps.db.query(
         `INSERT INTO archive_jobs (id, camera_id, status) VALUES ($1, $2, 'PENDING') ON CONFLICT DO NOTHING`,
         [jobId, cameraId],
       );
-    } catch { /* table might not exist in test */ }
+    } catch (err) {
+      // the worker upserts the row anyway; this insert only makes the job visible earlier
+      console.error('[api] could not record pending job:', (err as Error).message);
+    }
 
     deps.broadcast(JSON.stringify({
       type: 'JobUpdate', jobId, cameraId, status: 'PENDING',
-      step: 'Archive request received — queued in Kafka',
-      workerPod: 'api-gateway', timestamp: Date.now(),
+      step: 'Queued in Kafka', workerPod: 'api-gateway', timestamp: Date.now(),
     }));
 
     res.json({ jobId, cameraId, status: 'PENDING' });
@@ -86,17 +99,18 @@ export function createApp(deps: AppDeps, frontendDist = '') {
       const result = await deps.db.query(`SELECT * FROM archive_jobs ORDER BY created_at DESC LIMIT 50`);
       res.json(result.rows);
     } catch (err) {
-      res.status(500).json({ error: (err as Error).message });
+      serverError(res, err);
     }
   });
 
   app.get('/api/jobs/:id', async (req: Request, res: Response) => {
+    if (!UUID.test(req.params.id)) { res.status(404).json({ error: 'Not found' }); return; }
     try {
       const result = await deps.db.query('SELECT * FROM archive_jobs WHERE id = $1', [req.params.id]);
       if (result.rows.length === 0) { res.status(404).json({ error: 'Not found' }); return; }
       res.json(result.rows[0]);
     } catch (err) {
-      res.status(500).json({ error: (err as Error).message });
+      serverError(res, err);
     }
   });
 
@@ -110,7 +124,7 @@ export function createApp(deps: AppDeps, frontendDist = '') {
       );
       res.json(result.rows);
     } catch (err) {
-      res.status(500).json({ error: (err as Error).message });
+      serverError(res, err);
     }
   });
 
@@ -119,7 +133,6 @@ export function createApp(deps: AppDeps, frontendDist = '') {
     res.setHeader('Content-Type',  'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Connection',    'keep-alive');
-    res.setHeader('Access-Control-Allow-Origin', '*');
     res.flushHeaders();
     res.write('data: {"type":"connected"}\n\n');
     deps.onSseClient?.(req, res);
@@ -136,12 +149,15 @@ export function createApp(deps: AppDeps, frontendDist = '') {
         name:  p.metadata?.name,
         phase: p.status?.phase,
         ready: p.status?.conditions?.find((c: k8s.V1NodeCondition) => c.type === 'Ready')?.status === 'True',
+        terminating: Boolean(p.metadata?.deletionTimestamp),
+        restarts: p.status?.containerStatuses?.reduce((n, c) => n + c.restartCount, 0) ?? 0,
         node:  p.spec?.nodeName,
         startTime: p.status?.startTime,
       }));
+      pods.sort((a, b) => String(a.name).localeCompare(String(b.name)));
       res.json({ pods, k8sAvailable: true });
     } catch (err) {
-      res.status(500).json({ error: (err as Error).message });
+      serverError(res, err);
     }
   });
 
@@ -168,15 +184,9 @@ export function createApp(deps: AppDeps, frontendDist = '') {
 
       res.json({ killed: podName, message: `Pod ${podName} deleted — Kubernetes will restart it` });
     } catch (err) {
-      res.status(500).json({ error: (err as Error).message });
+      serverError(res, err);
     }
   });
-
-  if (frontendDist) {
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(frontendDist, 'index.html'));
-    });
-  }
 
   return app;
 }

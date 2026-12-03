@@ -16,6 +16,7 @@ spec:
     spec:
       # Service links would inject KAFKA_PORT etc., which the image reads as broker config
       enableServiceLinks: false
+      automountServiceAccountToken: false
       containers:
         - name: kafka
           image: apache/kafka:3.7.0

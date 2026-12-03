@@ -1,11 +1,8 @@
-import dotenv from 'dotenv';
 import * as os from 'os';
 import { Pool } from 'pg';
 import { Kafka, Producer, Consumer } from 'kafkajs';
 import * as k8s from '@kubernetes/client-node';
 import { createApp } from './app';
-
-dotenv.config();
 
 const PORT = Number(process.env.PORT ?? 3000);
 
@@ -39,25 +36,31 @@ function broadcastSSE(data: string) {
 async function initKafka() {
   const brokers = (process.env.KAFKA_BROKERS ?? 'kafka:9092').split(',');
   const kafka   = new Kafka({ clientId: 'api-gateway', brokers });
-  producer      = kafka.producer();
+  const p       = kafka.producer();
   // one group per replica: every gateway pod must receive every update for its own SSE clients
   const consumer: Consumer = kafka.consumer({ groupId: `api-gateway-sse-${os.hostname()}` });
+  const updatesTopic  = process.env.KAFKA_UPDATES_TOPIC  ?? 'job-updates';
+  const requestsTopic = process.env.KAFKA_REQUESTS_TOPIC ?? 'archive-requests';
 
   for (let i = 0; i < 15; i++) {
     try {
-      await producer.connect();
+      await p.connect();
       await consumer.connect();
+      // subscribing to a topic that does not exist yet fails, so create both up front (no-op if present)
+      const admin = kafka.admin();
+      await admin.connect();
+      await admin.createTopics({ topics: [requestsTopic, updatesTopic].map(topic => ({ topic, numPartitions: 2 })) });
+      await admin.disconnect();
       console.log('[kafka] connected');
       break;
-    } catch {
+    } catch (err) {
+      console.error(`[kafka] attempt ${i + 1}/15:`, (err as Error).message);
       await sleep(5000);
     }
   }
+  producer = p;
 
-  await consumer.subscribe({
-    topic: process.env.KAFKA_UPDATES_TOPIC ?? 'job-updates',
-    fromBeginning: false,
-  });
+  await consumer.subscribe({ topic: updatesTopic, fromBeginning: false });
 
   await consumer.run({
     eachMessage: async ({ message }) => {
@@ -92,14 +95,20 @@ const app = createApp({
     const keepAlive = setInterval(() => { res.write(':keepalive\n\n'); }, 15_000);
     req.on('close', () => { clearInterval(keepAlive); sseClients.delete(res); });
   },
-}, process.env.FRONTEND_DIST ?? '');
+});
 
 function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
 
 // ── startup ───────────────────────────────────────────────────────────────
+// Listen first so the liveness probe passes while DB and Kafka are still connecting;
+// /ready keeps the pod out of the Service until the DB is reachable.
+app.listen(PORT, () => console.log(`[http] api-gateway listening on :${PORT}`));
+
 (async () => {
   initK8s();
   await waitForDb();
   await initKafka();
-  app.listen(PORT, () => console.log(`[http] api-gateway listening on :${PORT}`));
-})();
+})().catch(err => {
+  console.error('[startup] fatal:', (err as Error).message);
+  process.exit(1);
+});

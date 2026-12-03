@@ -3,25 +3,25 @@ kind: Deployment
 metadata:
   name: archive-worker
   namespace: absolvid
-  labels:
-    app: archive-worker
-    version: "1.0"
+  labels: { app: archive-worker }
 spec:
-  replicas: 2        # ← two replicas for HA; chaos monkey kills one, the other keeps working
+  replicas: 2        # two replicas for HA; chaos monkey kills one, the other keeps working
   selector:
     matchLabels: { app: archive-worker }
   template:
     metadata:
       labels: { app: archive-worker }
     spec:
-      # Spread across nodes for real HA
+      # one replica per node
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
           whenUnsatisfiable: DoNotSchedule
+          # ignore the tainted control-plane node, otherwise its 0 pods block every rolling update
+          nodeTaintsPolicy: Honor
           labelSelector:
             matchLabels: { app: archive-worker }
-      serviceAccountName: archive-worker-sa
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 1001
@@ -42,26 +42,26 @@ spec:
           ports:
             - { containerPort: 3002 }
           envFrom:
-            - configMapRef:  { name: absolvid-config }
-            - secretRef:     { name: absolvid-secrets }
+            - configMapRef: { name: absolvid-config }
+            - secretRef:    { name: absolvid-secrets }
           env:
             - { name: PORT, value: "3002" }
           volumeMounts:
             - { name: segments, mountPath: /data/segments, readOnly: true }
             - { name: archive,  mountPath: /data/archive }
           resources:
-            requests: { cpu: 300m, memory: 384Mi }
-            limits:   { cpu: 1500m, memory: 768Mi }
+            requests: { cpu: 200m, memory: 192Mi }
+            limits:   { cpu: 1000m, memory: 512Mi }
           livenessProbe:
             httpGet: { path: /health, port: 3002 }
-            initialDelaySeconds: 45
+            initialDelaySeconds: 15
             periodSeconds: 15
             failureThreshold: 3
           readinessProbe:
             httpGet: { path: /ready, port: 3002 }
-            initialDelaySeconds: 15
-            periodSeconds: 10
-            failureThreshold: 5
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 3
       volumes:
         - name: segments
           persistentVolumeClaim: { claimName: segments-pvc }
@@ -77,34 +77,3 @@ spec:
   selector: { app: archive-worker }
   ports:
     - { port: 3002, targetPort: 3002 }
----
-# RBAC for chaos monkey: api-gateway needs to list/delete archive-worker pods
-apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: archive-worker-sa
-  namespace: absolvid
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
-metadata:
-  name: pod-manager
-  namespace: absolvid
-rules:
-  - apiGroups: [""]
-    resources: [pods]
-    verbs: [get, list, delete]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: api-gateway-pod-manager
-  namespace: absolvid
-subjects:
-  - kind: ServiceAccount
-    name: api-gateway-sa
-    namespace: absolvid
-roleRef:
-  kind: Role
-  name: pod-manager
-  apiGroup: rbac.authorization.k8s.io

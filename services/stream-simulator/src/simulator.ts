@@ -1,162 +1,62 @@
-import dotenv from 'dotenv';
-import { spawn } from 'child_process';
+import { spawn, ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
-import { Kafka, Producer } from 'kafkajs';
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
-import { CAMERAS, createApp } from './app';
+import { CAMERAS, Camera, buildFfmpegArgs, createApp } from './app';
 
-dotenv.config();
+const PORT            = Number(process.env.PORT ?? 3001);
+const SEGMENTS_PATH   = process.env.LOCAL_SEGMENTS_PATH ?? '/data/segments';
+const SOURCES_PATH    = process.env.SOURCES_PATH ?? '/app/sources';
+const SEGMENT_SECONDS = Number(process.env.SEGMENT_DURATION_S ?? 4);
+// keep ~3 minutes on disk so the archive-worker can cut the last minute
+const KEEP_SEGMENTS   = Math.ceil(180 / SEGMENT_SECONDS);
 
-const PORT = Number(process.env.PORT ?? 3001);
-const SEGMENT_INTERVAL_MS = Number(process.env.SEGMENT_INTERVAL_MS ?? 30_000);
-const SEGMENT_DURATION_S = Number(process.env.SEGMENT_DURATION_S ?? 10);
-const STORAGE_PATH = process.env.STORAGE_PATH ?? '/data/segments';
-const STORAGE_TYPE = process.env.STORAGE_TYPE ?? 'local'; // 'local' | 's3'
-const S3_BUCKET = process.env.S3_BUCKET ?? 'absolvid';
-const S3_ENDPOINT = process.env.S3_ENDPOINT ?? 'http://minio:9000';
+const procs = new Map<string, ChildProcess>();
+let stopping = false;
 
-let kafkaReady = false;
-let producer: Producer | null = null;
-let s3Client: S3Client | null = null;
+function sourceFor(camera: Camera): string | undefined {
+  const file = path.join(SOURCES_PATH, `${camera.id}.mp4`);
+  return fs.existsSync(file) ? file : undefined;
+}
 
-const app = createApp({ get kafkaReady() { return kafkaReady; } });
-
-// ── kafka ────────────────────────────────────────────────────────────────────
-async function initKafka() {
-  const brokers = (process.env.KAFKA_BROKERS ?? 'kafka:9092').split(',');
-  const kafka = new Kafka({ clientId: 'stream-simulator', brokers });
-  producer = kafka.producer();
-
-  let attempts = 0;
-  while (attempts < 15) {
-    try {
-      await producer.connect();
-      kafkaReady = true;
-      console.log('[kafka] connected');
-      return;
-    } catch (err) {
-      attempts++;
-      console.error(`[kafka] connection attempt ${attempts}/15 failed:`, (err as Error).message);
-      await sleep(4000);
+// Segments of a previous pod are not tracked by the new ffmpeg's retention, so clear them.
+function clearOldSegments(camera: Camera) {
+  for (const f of fs.readdirSync(SEGMENTS_PATH)) {
+    if (f.startsWith(`${camera.id}_`) || f.startsWith(`${camera.id}.m3u8`)) {
+      fs.rmSync(path.join(SEGMENTS_PATH, f), { force: true });
     }
   }
-  console.error('[kafka] could not connect after 15 attempts, segments will still be generated');
 }
 
-// ── s3 ───────────────────────────────────────────────────────────────────────
-function initS3() {
-  if (STORAGE_TYPE !== 's3') return;
-  s3Client = new S3Client({
-    endpoint: S3_ENDPOINT,
-    region: process.env.S3_REGION ?? 'us-east-1',
-    credentials: {
-      accessKeyId: process.env.S3_ACCESS_KEY ?? 'minioadmin',
-      secretAccessKey: process.env.S3_SECRET_KEY ?? 'minioadmin',
-    },
-    forcePathStyle: true,
+function startStream(camera: Camera) {
+  const source = sourceFor(camera);
+  const args = buildFfmpegArgs(camera, {
+    outDir: SEGMENTS_PATH, segmentSeconds: SEGMENT_SECONDS, keepSegments: KEEP_SEGMENTS, source,
   });
-  console.log('[s3] client ready');
-}
+  const proc = spawn(process.env.FFMPEG_CMD ?? 'ffmpeg', args, { stdio: ['ignore', 'ignore', 'pipe'] });
+  procs.set(camera.id, proc);
+  console.log(`[sim] ${camera.id} streaming from ${source ?? 'generated test feed'}`);
 
-// ── ffmpeg segment generation ────────────────────────────────────────────────
-async function generateSegment(camera: typeof CAMERAS[number]): Promise<string> {
-  const timestamp = Date.now();
-  const filename  = `${camera.id}_${timestamp}.ts`;
-  const filepath  = path.join(STORAGE_PATH, filename);
-  const drawtext  = `drawtext=text='${camera.label} | %{localtime\\:%T}':fontcolor=white:fontsize=18:x=10:y=10`;
-
-  await runFfmpeg([
-    '-f', 'lavfi',
-    '-i', `color=c=${camera.color}:size=640x360:rate=10`,
-    '-vf', drawtext,
-    '-t', String(SEGMENT_DURATION_S),
-    '-c:v', 'libx264', '-preset', 'ultrafast',
-    '-y', filepath,
-  ]);
-
-  console.log(`[sim] generated ${filename}`);
-  return filename;
-}
-
-function runFfmpeg(args: string[]): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const proc = spawn(process.env.FFMPEG_CMD ?? 'ffmpeg', args, { stdio: 'pipe' });
-    let stderr = '';
-    proc.stderr?.on('data', (d: Buffer) => { stderr += d.toString(); });
-    proc.on('close', (code) => {
-      if (code === 0) resolve();
-      else reject(new Error(`ffmpeg exited ${code}: ${stderr.slice(-300)}`));
-    });
-    proc.on('error', reject);
+  let stderr = '';
+  proc.stderr?.on('data', (d: Buffer) => { stderr = (stderr + d.toString()).slice(-500); });
+  proc.on('exit', (code) => {
+    procs.delete(camera.id);
+    if (stopping) return;
+    console.error(`[sim] ${camera.id} ffmpeg exited (${code}), restarting in 2 s: ${stderr.trim()}`);
+    setTimeout(() => startStream(camera), 2000);
   });
 }
 
-// ── upload ───────────────────────────────────────────────────────────────────
-async function uploadToS3(filename: string, filepath: string): Promise<string> {
-  const key = `segments/${filename}`;
-  const body = fs.createReadStream(filepath);
-  await s3Client!.send(new PutObjectCommand({ Bucket: S3_BUCKET, Key: key, Body: body }));
-  fs.unlinkSync(filepath);
-  return key;
+const app = createApp({ runningStreams: () => procs.size });
+app.listen(PORT, () => console.log(`[http] stream-simulator listening on :${PORT}`));
+
+fs.mkdirSync(SEGMENTS_PATH, { recursive: true });
+for (const camera of CAMERAS) {
+  clearOldSegments(camera);
+  startStream(camera);
 }
 
-// ── publish kafka event ───────────────────────────────────────────────────────
-async function publishSegmentReady(camera: typeof CAMERAS[number], filename: string, storagePath: string) {
-  if (!producer) return;
-  const payload = {
-    type: 'SegmentReady',
-    cameraId: camera.id,
-    cameraLabel: camera.label,
-    filename,
-    storagePath,
-    storageType: STORAGE_TYPE,
-    generatedAt: Date.now(),
-    durationSeconds: SEGMENT_DURATION_S,
-  };
-  await producer.send({
-    topic: process.env.KAFKA_SEGMENTS_TOPIC ?? 'stream-segments',
-    messages: [{ key: camera.id, value: JSON.stringify(payload) }],
-  });
-  console.log(`[kafka] published SegmentReady for ${camera.id}`);
-}
-
-// ── main loop ─────────────────────────────────────────────────────────────────
-async function runSimulator() {
-  fs.mkdirSync(STORAGE_PATH, { recursive: true });
-
-  for (const camera of CAMERAS) {
-    setInterval(() => simulateCamera(camera), SEGMENT_INTERVAL_MS);
-    // stagger start
-    await sleep(1000);
-    simulateCamera(camera);
-  }
-}
-
-async function simulateCamera(camera: typeof CAMERAS[number]) {
-  try {
-    const filename = await generateSegment(camera);
-    let storagePath: string;
-
-    if (STORAGE_TYPE === 's3') {
-      storagePath = await uploadToS3(filename, path.join(STORAGE_PATH, filename));
-    } else {
-      storagePath = `segments/${filename}`;
-    }
-
-    await publishSegmentReady(camera, filename, storagePath);
-  } catch (err) {
-    console.error(`[sim] error for ${camera.id}:`, (err as Error).message);
-  }
-}
-
-function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
-
-// ── startup ───────────────────────────────────────────────────────────────────
-(async () => {
-  initS3();
-  await initKafka();
-  await runSimulator();
-
-  app.listen(PORT, () => console.log(`[http] stream-simulator listening on :${PORT}`));
-})();
+process.on('SIGTERM', () => {
+  stopping = true;
+  for (const p of procs.values()) p.kill('SIGTERM');
+  setTimeout(() => process.exit(0), 1000);
+});

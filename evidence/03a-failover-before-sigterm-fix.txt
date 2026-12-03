@@ -1,0 +1,29 @@
+﻿t=  0.0s  before: 2vl9m[Running,Ready] gfp29[Running,Ready]
+t=  0,1s  POST /api/chaos/kill-pod -> {"killed":"archive-worker-7bf8b89fbc-2vl9m","message":"Pod archive-worker-7bf8b89fbc-2vl9m deleted — Kubernetes will restart it"}
+t=  0,1s  pods: 2vl9m[Running,Terminating,Ready] gfp29[Running,Ready] kb8dw[Pending]
+t=  2,7s  pods: 2vl9m[Running,Terminating,Ready] gfp29[Running,Ready] kb8dw[Running]
+t= 23,2s  pods: 2vl9m[Running,Terminating,Ready] gfp29[Running,Ready] kb8dw[Running,Ready]
+t= 31,6s  pods: gfp29[Running,Ready] kb8dw[Running,Ready]
+
+Archive requests sent during the failover window:
+sent_at  camera  status     wait_s  worker_pod
+   0,1s  cam-1   COMPLETED     0,3  archive-worker-7bf8b89fbc-gfp29
+   6,2s  cam-2   COMPLETED     0,3  archive-worker-7bf8b89fbc-2vl9m
+  13,9s  cam-3   COMPLETED     0,2  archive-worker-7bf8b89fbc-gfp29
+  19,7s  cam-1   COMPLETED     0,2  archive-worker-7bf8b89fbc-gfp29
+  25,6s  cam-2   COMPLETED     0,1  archive-worker-7bf8b89fbc-gfp29
+  31,6s  cam-3   COMPLETED     0,3  archive-worker-7bf8b89fbc-gfp29
+  37,4s  cam-1   COMPLETED    22,6  archive-worker-7bf8b89fbc-gfp29
+  43,1s  cam-2   COMPLETED    17,0  archive-worker-7bf8b89fbc-gfp29
+  48,9s  cam-3   COMPLETED     0,2  archive-worker-7bf8b89fbc-gfp29
+  54,7s  cam-1   COMPLETED     0,2  archive-worker-7bf8b89fbc-gfp29
+  60,4s  cam-2   COMPLETED     0,1  archive-worker-7bf8b89fbc-gfp29
+  66,2s  cam-3   COMPLETED     0,1  archive-worker-7bf8b89fbc-gfp29
+  71,9s  cam-1   COMPLETED     0,2  archive-worker-7bf8b89fbc-kb8dw
+  77,6s  cam-2   COMPLETED     0,2  archive-worker-7bf8b89fbc-gfp29
+  83,3s  cam-3   COMPLETED     1,0  archive-worker-7bf8b89fbc-kb8dw
+  89,3s  cam-1   COMPLETED     0,1  archive-worker-7bf8b89fbc-kb8dw
+  95,0s  cam-2   COMPLETED     0,2  archive-worker-7bf8b89fbc-kb8dw
+ 100,7s  cam-3   COMPLETED     0,2  archive-worker-7bf8b89fbc-kb8dw
+ 106,4s  cam-1   COMPLETED     0,2  archive-worker-7bf8b89fbc-gfp29
+ 112,2s  cam-2   COMPLETED     0,1  archive-worker-7bf8b89fbc-kb8dw

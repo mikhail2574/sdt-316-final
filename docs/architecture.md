@@ -2,95 +2,49 @@
 
 ![Architecture diagram](architecture.png)
 
-Editable source: [`architecture.drawio`](architecture.drawio) (open in draw.io / diagrams.net).
+Editable source: [`architecture.drawio`](architecture.drawio) (draw.io / diagrams.net).
 
-## Component diagram (text)
+## Components
 
-```
-╔═══════════════════════════════════════════════════════════════╗
-║  Kubernetes Namespace: absolvid                               ║
-║                                                               ║
-║  ┌─────────────┐    ┌─────────────────────────────────────┐  ║
-║  │  frontend   │    │          api-gateway                 │  ║
-║  │  nginx SPA  │◄───│  Express + SSE + K8s client          │  ║
-║  │  ×2 replicas│    │  ×2 replicas                         │  ║
-║  └─────────────┘    └────────────┬──────────────┬──────────┘  ║
-║       NodePort:30080             │ pub          │ sub          ║
-║                                  │              │              ║
-║                             ╔════▼══════════════▼════╗        ║
-║                             ║        KAFKA           ║        ║
-║                             ║  archive-requests      ║        ║
-║                             ║  job-updates           ║        ║
-║                             ║  stream-segments       ║        ║
-║                             ╚════▲══════════════▲════╝        ║
-║                                  │ sub          │ pub          ║
-║  ┌────────────────────┐    ┌─────▼──────────────┴──────────┐  ║
-║  │  stream-simulator  │    │       archive-worker           │  ║
-║  │  ffmpeg lavfi      │pub │  .ts → .mp4 via ffmpeg         │  ║
-║  │  ×1 replica        ├────►  writes to PVC + PostgreSQL    │  ║
-║  └────────────────────┘    │  ×2 replicas                   │  ║
-║                             └────────────────────────────────┘  ║
-║                                                               ║
-║  ┌─────────────┐    ┌────────────┐    ┌────────────────────┐ ║
-║  │  PostgreSQL │    │  segments  │    │      archive       │ ║
-║  │  metadata   │    │  PVC (RWX) │    │      PVC (RWX)     │ ║
-║  │  PVC (RWO)  │    │  .ts files │    │      .mp4 files    │ ║
-║  └─────────────┘    └────────────┘    └────────────────────┘ ║
-╚═══════════════════════════════════════════════════════════════╝
-```
+| Component | Replicas | Role |
+|-----------|----------|------|
+| stream-simulator | 1 | One ffmpeg per camera writes continuous HLS: `cam-N.m3u8` + 4 s `cam-N_<epoch>.ts` segments, ~3 min kept. Loops `sources/cam-N.mp4` if present, else a generated test feed. |
+| frontend (nginx) | 2 | Serves the React UI, proxies `/api` to api-gateway, serves `/media/live` (segments) and `/media/archive` (clips) read-only. NodePort 30080 → `localhost:8080`. |
+| api-gateway | 2 | REST + SSE. Queues archive requests in Kafka, relays `job-updates` to browsers (one consumer group per replica), lists and deletes worker pods (chaos). Internal Service only. |
+| archive-worker | 2 | Kafka consumer group `archive-workers`. Copies the last 60 s of segments, joins them with `ffmpeg -c copy`, saves the `.mp4`, records it in PostgreSQL, reports each step. |
+| Kafka | 1 | KRaft, no ZooKeeper. Topics `archive-requests`, `job-updates` (2 partitions each). |
+| PostgreSQL | 1 | `archive_jobs`, `archived_videos`. |
 
-## Data flow — archive request
+## Storage
+
+| Volume | Mode | Written by | Read by |
+|--------|------|-----------|---------|
+| `segments-pvc` (2 Gi) | RWX | stream-simulator | archive-worker, nginx |
+| `archive-pvc` (5 Gi) | RWX | archive-worker | nginx |
+| `postgres-pvc` (2 Gi) | RWO | PostgreSQL | — |
+
+kind's provisioner has no RWX, so the two shared volumes are static hostPath PVs on one host folder that `kind-config.yaml` mounts into both worker nodes.
+
+## Archive request
 
 ```
-1. Browser  ──POST /api/archive──►  api-gateway
-2. api-gateway  ──publish──►  Kafka: archive-requests
-3. archive-worker (pod A or B)  ◄──consume──  Kafka
-4. archive-worker  ──read──►  segments PVC  (.ts files)
-5. archive-worker  ──ffmpeg concat──►  /tmp/work/<jobId>.mp4
-6. archive-worker  ──write──►  archive PVC  (.mp4 file)
-7. archive-worker  ──INSERT──►  PostgreSQL  (archived_videos)
-8. archive-worker  ──publish──►  Kafka: job-updates  (each step)
-9. api-gateway  ◄──consume──  Kafka: job-updates
-10. api-gateway  ──SSE──►  Browser  (real-time step display)
+1. Browser       POST /api/archive {cameraId}         → api-gateway (rejects unknown cameras)
+2. api-gateway   publish archive-requests              → Kafka
+3. worker A|B    consume (partition owner)             → copy last 15 segments to /tmp
+4. worker        ffmpeg concat → .mp4, ffprobe duration → archive-pvc
+5. worker        INSERT archived_videos, UPDATE archive_jobs
+6. worker        publish job-updates for every step     → Kafka → api-gateway → SSE → Browser
+7. Browser       plays /media/archive/<cam>/<job>.mp4   ← nginx
 ```
 
-## Kubernetes objects
-
-| Object | Name | Purpose |
-|--------|------|---------|
-| Namespace | absolvid | isolation |
-| ConfigMap | absolvid-config | env vars for all services |
-| Secret | absolvid-secrets | Postgres password, MinIO keys |
-| PVC | segments-pvc (RWX, 2Gi) | .ts segments shared between simulator and worker |
-| PVC | archive-pvc (RWX, 5Gi) | final .mp4 files |
-| PVC | postgres-pvc (RWO, 2Gi) | Postgres data directory |
-| Deployment | stream-simulator | 1 replica, ffmpeg, Kafka producer |
-| Deployment | archive-worker | **2 replicas**, ffmpeg, Kafka consumer, writes DB |
-| Deployment | api-gateway | 2 replicas, REST+SSE, K8s API client |
-| Deployment | frontend | 2 replicas, nginx |
-| Deployment | kafka + zookeeper | message bus |
-| Deployment | postgres | metadata store |
-| Service (NodePort) | frontend | :30080 |
-| Service (NodePort) | api-gateway | :30000 |
-| PodDisruptionBudget | archive-worker-pdb | minAvailable: 1 during drains |
-| PodDisruptionBudget | api-gateway-pdb | minAvailable: 1 during drains |
-| ServiceAccount + Role + RoleBinding | api-gateway-sa | allows listing/deleting pods (chaos monkey) |
-
-## High availability argument
-
-- **archive-worker** has 2 replicas spread across 2 worker nodes via `topologySpreadConstraints`.
-- Kafka consumer group `archive-workers` means both replicas share the work.  
-  If one pod dies, Kafka rebalances and the surviving pod continues.
-- `PodDisruptionBudget` prevents both replicas being drained simultaneously.
-- **api-gateway** has 2 replicas; SSE connections are independent per replica (no shared state needed — Kafka fan-out delivers to both).
-
-## Chaos Monkey path
+## Failover (chaos monkey)
 
 ```
-POST /api/chaos/kill-pod
-  → api-gateway calls k8s CoreV1Api.deleteNamespacedPod(random archive-worker pod)
-  → pod deleted → Kafka consumer group rebalances (~5-10 s)
-  → K8s scheduler creates replacement pod (~10-15 s)
-  → new pod connects to Kafka, Postgres, resumes work
-  → no job is lost (Kafka offset not committed until job finishes)
+POST /api/chaos/kill-pod → api-gateway deletes a random archive-worker pod
+  → pod gets SIGTERM, finishes its in-flight job, leaves the consumer group
+  → surviving replica takes over all partitions
+  → Kubernetes starts a replacement on the free node (topology spread, one per node)
+  → no job is lost: the offset is committed only after a job finishes
 ```
+
+Measured: requests kept completing with at most 2.3 s delay (`docs/write-up.md` §5).

@@ -1,56 +1,54 @@
-import dotenv from 'dotenv';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { spawn } from 'child_process';
-import { v4 as uuidv4 } from 'uuid';
 import { Kafka, Consumer, Producer } from 'kafkajs';
-import {
-  S3Client, GetObjectCommand, PutObjectCommand,
-  ListObjectsV2Command,
-} from '@aws-sdk/client-s3';
 import { pool, initDb, upsertJob, insertArchivedVideo } from './db';
-import { createApp } from './app';
+import { createApp, pickRecentSegments } from './app';
 
-dotenv.config();
+const PORT             = Number(process.env.PORT ?? 3002);
+const WORK_DIR         = process.env.WORK_DIR ?? '/tmp/archive-work';
+const SEGMENTS_PATH    = process.env.LOCAL_SEGMENTS_PATH ?? '/data/segments';
+const ARCHIVE_PATH     = process.env.LOCAL_ARCHIVE_PATH ?? '/data/archive';
+const SEGMENT_SECONDS  = Number(process.env.SEGMENT_DURATION_S ?? 4);
+const ARCHIVE_WINDOW_S = Number(process.env.ARCHIVE_WINDOW_S ?? 60);
+const REQUESTS_TOPIC   = process.env.KAFKA_REQUESTS_TOPIC ?? 'archive-requests';
+const UPDATES_TOPIC    = process.env.KAFKA_UPDATES_TOPIC ?? 'job-updates';
+const WORKER_POD       = process.env.HOSTNAME ?? os.hostname();
 
-const PORT        = Number(process.env.PORT ?? 3002);
-const WORK_DIR    = process.env.WORK_DIR ?? '/tmp/archive-work';
-const STORAGE_TYPE = process.env.STORAGE_TYPE ?? 'local';
-const S3_BUCKET   = process.env.S3_BUCKET ?? 'absolvid';
-const LOCAL_SEGMENTS_PATH = process.env.LOCAL_SEGMENTS_PATH ?? '/data/segments';
-const WORKER_POD  = process.env.HOSTNAME ?? os.hostname();
-
-let kafkaReady = false;
-let dbReady    = false;
+const state = { kafkaReady: false, dbReady: false, workerPod: WORKER_POD };
+const app = createApp(state);
 let producer: Producer | null = null;
 let consumer: Consumer | null = null;
-
-const app = createApp({
-  get kafkaReady() { return kafkaReady; },
-  get dbReady()    { return dbReady; },
-  workerPod: WORKER_POD,
-});
-let s3: S3Client | null = null;
 
 // ── kafka ──────────────────────────────────────────────────────────────────
 async function initKafka() {
   const brokers = (process.env.KAFKA_BROKERS ?? 'kafka:9092').split(',');
   const kafka = new Kafka({ clientId: `archive-worker-${WORKER_POD}`, brokers });
-  consumer = kafka.consumer({ groupId: process.env.KAFKA_GROUP_ID ?? 'archive-workers' });
+  // Short session/rebalance timeouts bound how long a dead replica can hold its partitions
+  // (kafkajs defaults: 30 s session, 60 s rebalance).
+  consumer = kafka.consumer({
+    groupId: process.env.KAFKA_GROUP_ID ?? 'archive-workers',
+    sessionTimeout:    10_000,
+    rebalanceTimeout:  10_000,
+    heartbeatInterval:  1_000,
+  });
   producer = kafka.producer();
 
-  let attempts = 0;
-  while (attempts < 20) {
+  for (let attempt = 1; attempt <= 20; attempt++) {
     try {
       await consumer.connect();
       await producer.connect();
-      kafkaReady = true;
+      // subscribing to a topic that does not exist yet fails, so create both up front (no-op if present)
+      const admin = kafka.admin();
+      await admin.connect();
+      await admin.createTopics({ topics: [REQUESTS_TOPIC, UPDATES_TOPIC].map(topic => ({ topic, numPartitions: 2 })) });
+      await admin.disconnect();
+      state.kafkaReady = true;
       console.log('[kafka] connected');
       return;
     } catch (err) {
-      attempts++;
-      console.error(`[kafka] attempt ${attempts}/20:`, (err as Error).message);
+      console.error(`[kafka] attempt ${attempt}/20:`, (err as Error).message);
       await sleep(5000);
     }
   }
@@ -58,19 +56,14 @@ async function initKafka() {
 }
 
 async function subscribeKafka() {
-  await consumer!.subscribe({
-    topic: process.env.KAFKA_REQUESTS_TOPIC ?? 'archive-requests',
-    fromBeginning: false,
-  });
-
+  await consumer!.subscribe({ topic: REQUESTS_TOPIC, fromBeginning: false });
   await consumer!.run({
+    // the offset is committed only after this resolves, so a job interrupted by a crash is re-delivered
     eachMessage: async ({ message }) => {
       const raw = message.value?.toString();
       if (!raw) return;
       try {
-        const req = JSON.parse(raw) as ArchiveRequest;
-        console.log(`[worker] received archive request: ${req.jobId} for ${req.cameraId}`);
-        await processArchiveRequest(req);
+        await processArchiveRequest(JSON.parse(raw) as ArchiveRequest);
       } catch (err) {
         console.error('[worker] failed to process message:', (err as Error).message);
       }
@@ -78,237 +71,154 @@ async function subscribeKafka() {
   });
 }
 
-// ── s3 ────────────────────────────────────────────────────────────────────
-function initS3() {
-  if (STORAGE_TYPE !== 's3') return;
-  s3 = new S3Client({
-    endpoint: process.env.S3_ENDPOINT ?? 'http://minio:9000',
-    region:   process.env.S3_REGION   ?? 'us-east-1',
-    credentials: {
-      accessKeyId:     process.env.S3_ACCESS_KEY ?? 'minioadmin',
-      secretAccessKey: process.env.S3_SECRET_KEY ?? 'minioadmin',
-    },
-    forcePathStyle: true,
-  });
-}
-
 // ── types ─────────────────────────────────────────────────────────────────
-interface ArchiveRequest {
-  jobId:    string;
-  cameraId: string;
-  requestedAt: number;
-}
+interface ArchiveRequest { jobId: string; cameraId: string; requestedAt: number; }
 
 interface JobUpdate {
-  type:    'JobUpdate';
-  jobId:   string;
+  type: 'JobUpdate';
+  jobId: string;
   cameraId: string;
-  status:  string;
-  step?:   string;
+  status: string;
+  step?: string;
   workerPod: string;
   timestamp: number;
-  error?:  string;
+  error?: string;
   mp4Key?: string;
   fileSizeBytes?: number;
   durationSeconds?: number;
 }
 
-// ── publish update ─────────────────────────────────────────────────────────
-async function publishUpdate(update: JobUpdate) {
-  if (!producer) return;
-  await producer.send({
-    topic: process.env.KAFKA_UPDATES_TOPIC ?? 'job-updates',
-    messages: [{ key: update.jobId, value: JSON.stringify(update) }],
+async function publishUpdate(update: Omit<JobUpdate, 'type' | 'workerPod' | 'timestamp'>) {
+  await producer?.send({
+    topic: UPDATES_TOPIC,
+    messages: [{ key: update.jobId, value: JSON.stringify({ type: 'JobUpdate', workerPod: WORKER_POD, timestamp: Date.now(), ...update }) }],
   });
 }
 
-async function updateJobStatus(jobId: string, cameraId: string, status: string, step: string, extra?: Partial<JobUpdate>) {
+async function setStatus(jobId: string, cameraId: string, status: string, step: string) {
   console.log(`[worker] job ${jobId} → ${status}: ${step}`);
   // camera_id is NOT NULL and Postgres checks it before ON CONFLICT, so every upsert must carry it
-  await upsertJob(jobId, { status, cameraId, workerPod: WORKER_POD, ...extra });
-  await publishUpdate({
-    type: 'JobUpdate',
-    jobId, cameraId, status, step,
-    workerPod: WORKER_POD,
-    timestamp: Date.now(),
-    ...extra,
-  });
+  await upsertJob(jobId, { status, cameraId, workerPod: WORKER_POD });
+  await publishUpdate({ jobId, cameraId, status, step });
 }
 
 // ── core pipeline ─────────────────────────────────────────────────────────
-async function processArchiveRequest(req: ArchiveRequest) {
-  const { jobId, cameraId } = req;
+async function processArchiveRequest({ jobId, cameraId }: ArchiveRequest) {
   const workDir = path.join(WORK_DIR, jobId);
   fs.mkdirSync(workDir, { recursive: true });
 
   try {
-    await upsertJob(jobId, { status: 'PROCESSING', cameraId, workerPod: WORKER_POD });
-    await publishUpdate({ type: 'JobUpdate', jobId, cameraId, status: 'PROCESSING',
-      step: 'Starting archive job', workerPod: WORKER_POD, timestamp: Date.now() });
+    await setStatus(jobId, cameraId, 'PROCESSING', 'Job picked up by worker');
 
-    // Step 1: list segments
-    await updateJobStatus(jobId, cameraId, 'LISTING', 'Listing .ts segments for camera');
-    const tsFiles = await listSegments(cameraId);
-    if (tsFiles.length === 0) {
-      await updateJobStatus(jobId, cameraId, 'FAILED', 'No segments found', { error: 'No segments found' });
-      return;
-    }
-    await upsertJob(jobId, { cameraId, segmentCount: tsFiles.length, tsFiles });
+    await setStatus(jobId, cameraId, 'LISTING', `Finding the last ${ARCHIVE_WINDOW_S} s of footage`);
+    const segments = listRecentSegments(cameraId);
+    if (segments.length === 0) throw new Error('No footage recorded for this camera yet');
+    await upsertJob(jobId, { cameraId, segmentCount: segments.length, tsFiles: segments });
 
-    // Step 2: download
-    await updateJobStatus(jobId, cameraId, 'DOWNLOADING', `Downloading ${tsFiles.length} segment(s)`);
-    const localFiles: string[] = [];
-    for (const key of tsFiles) {
-      const localPath = await downloadSegment(key, workDir);
-      localFiles.push(localPath);
-    }
-
-    // Step 3: convert
-    await updateJobStatus(jobId, cameraId, 'CONVERTING', `Converting ${localFiles.length} segment(s) to .mp4`);
-    const mp4Path = await convertToMp4(localFiles, workDir, jobId);
-    const stats   = fs.statSync(mp4Path);
-
-    // Step 4: upload
-    await updateJobStatus(jobId, cameraId, 'UPLOADING', 'Uploading .mp4 to storage');
-    const mp4Key = await uploadMp4(mp4Path, cameraId, jobId);
-
-    // Step 5: store in DB
-    await updateJobStatus(jobId, cameraId, 'STORING', 'Writing metadata to PostgreSQL');
-    const durationSec = localFiles.length * Number(process.env.SEGMENT_DURATION_S ?? 10);
-    await insertArchivedVideo({
-      jobId, cameraId, mp4Key,
-      fileSizeBytes:    stats.size,
-      durationSeconds:  durationSec,
-    });
-    await upsertJob(jobId, {
-      status: 'COMPLETED', cameraId, mp4Key,
-      fileSizeBytes: stats.size, durationSeconds: durationSec,
+    // copy first: the live recorder deletes old segments while we work
+    await setStatus(jobId, cameraId, 'DOWNLOADING', `Copying ${segments.length} segment(s)`);
+    const local = segments.map(src => {
+      const dest = path.join(workDir, path.basename(src));
+      fs.copyFileSync(src, dest);
+      return dest;
     });
 
-    await publishUpdate({
-      type: 'JobUpdate', jobId, cameraId, status: 'COMPLETED',
-      step: 'Archive complete — video stored in PostgreSQL',
-      workerPod: WORKER_POD, timestamp: Date.now(),
-      mp4Key, fileSizeBytes: stats.size, durationSeconds: durationSec,
-    });
+    await setStatus(jobId, cameraId, 'CONVERTING', 'Joining segments into one .mp4');
+    const mp4Path = await concatToMp4(local, workDir, jobId);
+    const sizeBytes = fs.statSync(mp4Path).size;
+    const durationSeconds = Math.round(await probeDuration(mp4Path));
 
-    console.log(`[worker] job ${jobId} COMPLETED`);
+    await setStatus(jobId, cameraId, 'UPLOADING', 'Saving video to the archive volume');
+    const mp4Key = `archive/${cameraId}/${jobId}.mp4`;
+    const destDir = path.join(ARCHIVE_PATH, cameraId);
+    fs.mkdirSync(destDir, { recursive: true });
+    fs.copyFileSync(mp4Path, path.join(destDir, `${jobId}.mp4`));
+
+    await setStatus(jobId, cameraId, 'STORING', 'Writing metadata to PostgreSQL');
+    await insertArchivedVideo({ jobId, cameraId, mp4Key, fileSizeBytes: sizeBytes, durationSeconds });
+    await upsertJob(jobId, { status: 'COMPLETED', cameraId, mp4Key, fileSizeBytes: sizeBytes, durationSeconds });
+    await publishUpdate({ jobId, cameraId, status: 'COMPLETED', step: 'Archive complete', mp4Key, fileSizeBytes: sizeBytes, durationSeconds });
+    console.log(`[worker] job ${jobId} COMPLETED (${durationSeconds} s, ${sizeBytes} bytes)`);
   } catch (err) {
     const msg = (err as Error).message;
     console.error(`[worker] job ${jobId} FAILED:`, msg);
     await upsertJob(jobId, { status: 'FAILED', cameraId, errorMessage: msg });
-    await publishUpdate({ type: 'JobUpdate', jobId, cameraId, status: 'FAILED',
-      step: 'Job failed', workerPod: WORKER_POD, timestamp: Date.now(), error: msg });
+    await publishUpdate({ jobId, cameraId, status: 'FAILED', step: 'Job failed', error: msg });
   } finally {
     fs.rmSync(workDir, { recursive: true, force: true });
   }
 }
 
-async function listSegments(cameraId: string): Promise<string[]> {
-  if (STORAGE_TYPE === 's3') {
-    const result = await s3!.send(new ListObjectsV2Command({
-      Bucket: S3_BUCKET,
-      Prefix: `segments/${cameraId}_`,
-    }));
-    return (result.Contents ?? []).map(o => o.Key!).filter(Boolean);
-  }
-  // local storage
-  const files = fs.readdirSync(LOCAL_SEGMENTS_PATH)
-    .filter(f => f.startsWith(cameraId) && f.endsWith('.ts'))
-    .sort();
-  return files.map(f => path.join(LOCAL_SEGMENTS_PATH, f));
+function listRecentSegments(cameraId: string): string[] {
+  const count = Math.max(1, Math.ceil(ARCHIVE_WINDOW_S / SEGMENT_SECONDS));
+  return pickRecentSegments(fs.readdirSync(SEGMENTS_PATH), cameraId, count)
+    .map(f => path.join(SEGMENTS_PATH, f));
 }
 
-async function downloadSegment(keyOrPath: string, workDir: string): Promise<string> {
-  const basename = path.basename(keyOrPath);
-  const dest = path.join(workDir, basename);
-
-  if (STORAGE_TYPE === 's3') {
-    const result = await s3!.send(new GetObjectCommand({ Bucket: S3_BUCKET, Key: keyOrPath }));
-    await streamToFile(result.Body as NodeJS.ReadableStream, dest);
-  } else {
-    fs.copyFileSync(keyOrPath, dest);
-  }
-  return dest;
-}
-
-function streamToFile(stream: NodeJS.ReadableStream, dest: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const ws = fs.createWriteStream(dest);
-    stream.pipe(ws);
-    ws.on('finish', resolve);
-    ws.on('error', reject);
-  });
-}
-
-async function convertToMp4(tsFiles: string[], workDir: string, jobId: string): Promise<string> {
+async function concatToMp4(files: string[], workDir: string, jobId: string): Promise<string> {
   const listFile = path.join(workDir, 'files.txt');
   const mp4Path  = path.join(workDir, `${jobId}.mp4`);
-
-  // Write concat list
-  const lines = tsFiles.map(f => `file '${f}'`).join('\n');
-  fs.writeFileSync(listFile, lines);
-
-  await runFfmpeg([
-    '-y', '-f', 'concat', '-safe', '0',
-    '-i', listFile,
-    '-c', 'copy',
-    mp4Path,
-  ]);
-
+  fs.writeFileSync(listFile, files.map(f => `file '${f}'`).join('\n'));
+  await run(process.env.FFMPEG_CMD ?? 'ffmpeg',
+    ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', listFile, '-c', 'copy', '-movflags', '+faststart', mp4Path]);
   return mp4Path;
 }
 
-async function uploadMp4(mp4Path: string, cameraId: string, jobId: string): Promise<string> {
-  const key = `archive/${cameraId}/${jobId}.mp4`;
-
-  if (STORAGE_TYPE === 's3') {
-    const body = fs.createReadStream(mp4Path);
-    await s3!.send(new PutObjectCommand({ Bucket: S3_BUCKET, Key: key, Body: body, ContentType: 'video/mp4' }));
-  } else {
-    const destDir = path.join(process.env.LOCAL_ARCHIVE_PATH ?? '/data/archive', cameraId);
-    fs.mkdirSync(destDir, { recursive: true });
-    fs.copyFileSync(mp4Path, path.join(destDir, `${jobId}.mp4`));
-  }
-
-  return key;
+async function probeDuration(file: string): Promise<number> {
+  const out = await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file]);
+  return Number(out.trim()) || 0;
 }
 
-function runFfmpeg(args: string[]): Promise<void> {
+function run(cmd: string, args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
-    const proc = spawn(process.env.FFMPEG_CMD ?? 'ffmpeg', args, { stdio: 'pipe' });
-    let stderr = '';
-    proc.stderr?.on('data', (d: Buffer) => { stderr += d.toString(); });
-    proc.on('close', code => code === 0 ? resolve() : reject(new Error(`ffmpeg ${code}: ${stderr.slice(-300)}`)));
+    const proc = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '', stderr = '';
+    proc.stdout.on('data', (d: Buffer) => { stdout += d.toString(); });
+    proc.stderr.on('data', (d: Buffer) => { stderr += d.toString(); });
+    proc.on('close', code => code === 0 ? resolve(stdout) : reject(new Error(`${cmd} exited ${code}: ${stderr.slice(-300)}`)));
     proc.on('error', reject);
   });
 }
 
 function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
 
+// ── graceful shutdown ─────────────────────────────────────────────────────
+// Node as PID 1 ignores SIGTERM by default: the pod would linger for the full grace
+// period and then vanish without leaving the consumer group, so Kafka would hold its
+// partitions for another session timeout. disconnect() lets the in-flight job finish,
+// commits its offset and leaves the group, so the surviving replica takes over at once.
+process.on('SIGTERM', async () => {
+  console.log('[worker] SIGTERM: leaving consumer group');
+  try {
+    await consumer?.disconnect();
+    await producer?.disconnect();
+  } finally {
+    process.exit(0);
+  }
+});
+
 // ── startup ───────────────────────────────────────────────────────────────
+// Listen first so the liveness probe passes while DB and Kafka are still connecting;
+// /ready keeps the pod out of the Service until both are up.
+app.listen(PORT, () => console.log(`[http] archive-worker listening on :${PORT} (pod: ${WORKER_POD})`));
+
 (async () => {
   fs.mkdirSync(WORK_DIR, { recursive: true });
-  initS3();
-
-  // DB init with retries
-  let dbAttempts = 0;
-  while (dbAttempts < 20) {
+  for (let attempt = 1; attempt <= 20; attempt++) {
     try {
       await pool.query('SELECT 1');
       await initDb();
-      dbReady = true;
+      state.dbReady = true;
       console.log('[db] connected');
       break;
     } catch (err) {
-      dbAttempts++;
-      console.error(`[db] attempt ${dbAttempts}/20:`, (err as Error).message);
+      console.error(`[db] attempt ${attempt}/20:`, (err as Error).message);
       await sleep(5000);
     }
   }
-
   await initKafka();
   await subscribeKafka();
-
-  app.listen(PORT, () => console.log(`[http] archive-worker listening on :${PORT} (pod: ${WORKER_POD})`));
-})();
+})().catch(err => {
+  console.error('[startup] fatal:', (err as Error).message);
+  process.exit(1);
+});

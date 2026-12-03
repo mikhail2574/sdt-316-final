@@ -1,144 +1,99 @@
 import { describe, it, expect } from 'vitest';
 import {
-  CAMERAS,
-  STATUS_CLASS,
-  getStatusClass,
-  formatFileSize,
-  getPodShortName,
-  formatDuration,
+  DEFAULT_CAMERAS, PIPELINE, statusLabel, statusTone, jobProgress, isFinished,
+  formatBytes, formatDuration, formatRelative, podShortName, liveUrl, archiveUrl,
 } from '../utils';
 
-// ── CAMERAS ───────────────────────────────────────────────────────────────
-
-describe('CAMERAS', () => {
-  it('has exactly 3 entries', () => {
-    expect(CAMERAS).toHaveLength(3);
+describe('DEFAULT_CAMERAS', () => {
+  it('matches the three backend cameras', () => {
+    expect(DEFAULT_CAMERAS.map(c => c.id)).toEqual(['cam-1', 'cam-2', 'cam-3']);
   });
 
-  it('has no duplicate ids', () => {
-    const ids = CAMERAS.map(c => c.id);
-    expect(new Set(ids).size).toBe(3);
-  });
-
-  it('each camera has id, label and color', () => {
-    for (const cam of CAMERAS) {
-      expect(cam).toHaveProperty('id');
-      expect(cam).toHaveProperty('label');
-      expect(cam).toHaveProperty('color');
+  it('has a label and a hex color for each camera', () => {
+    for (const cam of DEFAULT_CAMERAS) {
       expect(cam.label.length).toBeGreaterThan(0);
-    }
-  });
-
-  it('ids are cam-1, cam-2, cam-3', () => {
-    expect(CAMERAS.map(c => c.id)).toEqual(['cam-1', 'cam-2', 'cam-3']);
-  });
-
-  it('colors are valid hex strings', () => {
-    for (const cam of CAMERAS) {
-      expect(cam.color).toMatch(/^#[0-9a-fA-F]{6}$/);
+      expect(cam.color).toMatch(/^#[0-9a-f]{6}$/i);
     }
   });
 });
 
-// ── STATUS_CLASS ──────────────────────────────────────────────────────────
-
-describe('STATUS_CLASS', () => {
-  it('maps COMPLETED to badge-green', () => {
-    expect(STATUS_CLASS['COMPLETED']).toBe('badge-green');
+describe('job status helpers', () => {
+  it('labels statuses in plain language', () => {
+    expect(statusLabel('CONVERTING')).toBe('Encoding');
+    expect(statusLabel('COMPLETED')).toBe('Saved');
+    expect(statusLabel('SOMETHING_NEW')).toBe('SOMETHING_NEW');
   });
 
-  it('maps FAILED to badge-red', () => {
-    expect(STATUS_CLASS['FAILED']).toBe('badge-red');
+  it('maps statuses to tones', () => {
+    expect(statusTone('COMPLETED')).toBe('success');
+    expect(statusTone('FAILED')).toBe('danger');
+    expect(statusTone('PENDING')).toBe('neutral');
+    expect(statusTone('CONVERTING')).toBe('progress');
+    expect(statusTone('UNKNOWN')).toBe('info');
   });
 
-  it('maps PENDING to badge-purple', () => {
-    expect(STATUS_CLASS['PENDING']).toBe('badge-purple');
+  it('computes pipeline progress from 0 to 1', () => {
+    expect(jobProgress('PENDING')).toBe(0);
+    expect(jobProgress('COMPLETED')).toBe(1);
+    expect(jobProgress(PIPELINE[3])).toBeCloseTo(3 / 7);
+    expect(jobProgress('FAILED')).toBe(0);
   });
 
-  it('maps CONVERTING to badge-yellow', () => {
-    expect(STATUS_CLASS['CONVERTING']).toBe('badge-yellow');
-  });
-
-  it('maps PROCESSING to badge-blue', () => {
-    expect(STATUS_CLASS['PROCESSING']).toBe('badge-blue');
-  });
-});
-
-// ── getStatusClass ────────────────────────────────────────────────────────
-
-describe('getStatusClass', () => {
-  it('returns correct class for known statuses', () => {
-    expect(getStatusClass('COMPLETED')).toBe('badge-green');
-    expect(getStatusClass('FAILED')).toBe('badge-red');
-    expect(getStatusClass('PENDING')).toBe('badge-purple');
-  });
-
-  it('falls back to badge-blue for unknown status', () => {
-    expect(getStatusClass('UNKNOWN_STATUS')).toBe('badge-blue');
-    expect(getStatusClass('')).toBe('badge-blue');
-  });
-
-  it('is case-sensitive (lowercase not matched)', () => {
-    expect(getStatusClass('completed')).toBe('badge-blue');
+  it('knows which statuses are final', () => {
+    expect(isFinished('COMPLETED')).toBe(true);
+    expect(isFinished('FAILED')).toBe(true);
+    expect(isFinished('STORING')).toBe(false);
   });
 });
 
-// ── formatFileSize ────────────────────────────────────────────────────────
-
-describe('formatFileSize', () => {
-  it('formats 1024 bytes as 1 KB', () => {
-    expect(formatFileSize(1024)).toBe('1 KB');
+describe('formatBytes', () => {
+  it.each([
+    [0, '0 B'], [512, '512 B'], [1536, '1.5 KB'], [20 * 1024, '20 KB'], [3.2 * 1024 * 1024, '3.2 MB'],
+  ])('%d → %s', (bytes, text) => {
+    expect(formatBytes(bytes)).toBe(text);
   });
 
-  it('formats 102400 bytes as 100 KB', () => {
-    expect(formatFileSize(102400)).toBe('100 KB');
-  });
-
-  it('formats 0 bytes as 0 KB', () => {
-    expect(formatFileSize(0)).toBe('0 KB');
-  });
-
-  it('rounds down (toFixed 0)', () => {
-    expect(formatFileSize(1500)).toBe('1 KB');
-  });
-
-  it('always ends in KB', () => {
-    expect(formatFileSize(999999)).toMatch(/KB$/);
+  it('treats invalid input as zero', () => {
+    expect(formatBytes(NaN)).toBe('0 B');
+    expect(formatBytes(-5)).toBe('0 B');
   });
 });
-
-// ── getPodShortName ───────────────────────────────────────────────────────
-
-describe('getPodShortName', () => {
-  it('returns the last segment of a pod name', () => {
-    expect(getPodShortName('archive-worker-abc12')).toBe('abc12');
-  });
-
-  it('works with a name that has no dashes', () => {
-    expect(getPodShortName('mypod')).toBe('mypod');
-  });
-
-  it('handles Kubernetes-style names with hash suffix', () => {
-    expect(getPodShortName('archive-worker-7d4f9b6c8-xpqrt')).toBe('xpqrt');
-  });
-});
-
-// ── formatDuration ────────────────────────────────────────────────────────
 
 describe('formatDuration', () => {
-  it('formats 10 seconds', () => {
-    expect(formatDuration(10)).toBe('10s');
+  it.each([[0, '0:00'], [9, '0:09'], [60, '1:00'], [75.4, '1:15'], [3600, '60:00']])('%d s → %s', (s, text) => {
+    expect(formatDuration(s)).toBe(text);
+  });
+});
+
+describe('formatRelative', () => {
+  const now = new Date('2026-12-03T12:00:00Z').getTime();
+  it.each([
+    ['2026-12-03T11:59:58Z', 'just now'],
+    ['2026-12-03T11:59:30Z', '30 s ago'],
+    ['2026-12-03T11:55:00Z', '5 min ago'],
+    ['2026-12-03T09:00:00Z', '3 h ago'],
+  ])('%s → %s', (date, text) => {
+    expect(formatRelative(date, now)).toBe(text);
+  });
+});
+
+describe('podShortName', () => {
+  it('returns the random suffix of a Kubernetes pod name', () => {
+    expect(podShortName('archive-worker-7bf8b89fbc-gfp29')).toBe('gfp29');
   });
 
-  it('formats 0 seconds', () => {
-    expect(formatDuration(0)).toBe('0s');
+  it('returns the name unchanged when it has no dashes', () => {
+    expect(podShortName('worker')).toBe('worker');
+  });
+});
+
+describe('media URLs', () => {
+  it('points live streams at the HLS playlist served by nginx', () => {
+    expect(liveUrl('cam-2')).toBe('/media/live/cam-2.m3u8');
   });
 
-  it('formats 3600 seconds', () => {
-    expect(formatDuration(3600)).toBe('3600s');
-  });
-
-  it('always ends in s', () => {
-    expect(formatDuration(999)).toMatch(/s$/);
+  it('maps an archive key to its download URL', () => {
+    expect(archiveUrl('archive/cam-1/abc.mp4')).toBe('/media/archive/cam-1/abc.mp4');
+    expect(archiveUrl('/archive/cam-1/abc.mp4')).toBe('/media/archive/cam-1/abc.mp4');
   });
 });

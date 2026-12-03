@@ -22,35 +22,21 @@ variable "storage_class" {
   default     = "standard"
 }
 
-variable "segment_interval_ms" {
-  description = "How often the simulator generates a new segment (ms)"
+variable "segment_duration_s" {
+  description = "Length of one live HLS segment in seconds"
   type        = number
-  default     = 30000
+  default     = 4
 }
 
-variable "segment_duration_s" {
-  description = "Duration of each simulated segment in seconds"
+variable "archive_window_s" {
+  description = "How many seconds of recent footage one archive request saves"
   type        = number
-  default     = 5
+  default     = 60
 }
 
 variable "postgres_password" {
-  description = "PostgreSQL password"
+  description = "PostgreSQL password (override with TF_VAR_postgres_password outside local demos)"
   type        = string
   sensitive   = true
   default     = "absolvid"
-}
-
-variable "minio_access_key" {
-  description = "MinIO access key"
-  type        = string
-  sensitive   = true
-  default     = "minioadmin"
-}
-
-variable "minio_secret_key" {
-  description = "MinIO secret key"
-  type        = string
-  sensitive   = true
-  default     = "minioadmin123"
 }
