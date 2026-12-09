@@ -1,0 +1,32 @@
+# docker compose, Windows 11 + Docker Desktop 29.9.3, 2026-12-09T22:50Z
+$ cp .env.example .env   # then set POSTGRES_PASSWORD
+$ docker compose up --build -d --wait
+# first run: ~4.5 min (base images pulled + 4 images built); with images cached: ~80 s, most of it Kafka start-up
+
+$ docker compose ps
+SERVICE            IMAGE                       STATUS                   PORTS
+api-gateway        absolvid-api-gateway        Up 3 minutes (healthy)   3000/tcp
+archive-worker     absolvid-archive-worker     Up 3 minutes (healthy)   3002/tcp
+frontend           absolvid-frontend           Up 2 minutes (healthy)   0.0.0.0:8080->80/tcp, [::]:8080->80/tcp
+kafka              apache/kafka:3.7.0          Up 3 minutes (healthy)   9092/tcp
+postgres           postgres:16-alpine          Up 3 minutes (healthy)   5432/tcp
+stream-simulator   absolvid-stream-simulator   Up 3 minutes (healthy)   3001/tcp
+
+$ curl -s -X POST -H "Content-Type: application/json" -d '{"cameraId":"cam-1"}' http://localhost:8080/api/archive
+{"jobId":"2dbb09fd-f2db-4b98-bfd8-5bea41a77bbf","cameraId":"cam-1","status":"PENDING"}
+$ curl -s http://localhost:8080/api/archived
+[{"id":"67cd1885-1329-476f-970e-57efde3621f5","job_id":"2dbb09fd-f2db-4b98-bfd8-5bea41a77bbf","camera_id":"cam-1","mp4_key":"archive/cam-1/2dbb09fd-f2db-4b98-bfd8-5bea41a77bbf.mp4","file_size_bytes":"3249091","duration_seconds":60,"created_at":"2026-12-09T22:48:42.084Z","worker_pod":"660eb3589c1c"}]
+$ curl -s -o /dev/null -w "%{http_code} %{size_download} bytes\n" http://localhost:8080/media/archive/cam-1/2dbb09fd-f2db-4b98-bfd8-5bea41a77bbf.mp4
+200 3249091 bytes
+$ curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8080/media/live/cam-1.m3u8
+200
+
+$ docker image ls absolvid-*
+REPOSITORY                       TAG         SIZE
+absolvid-api-gateway             latest      295MB
+absolvid-archive-worker          latest      399MB
+absolvid-stream-simulator        latest      424MB
+absolvid-frontend                latest      74.6MB
+
+$ docker compose exec api-gateway id
+uid=1001(appuser) gid=1001(appgroup) groups=1001(appgroup)

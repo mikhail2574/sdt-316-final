@@ -15,7 +15,7 @@ Raw output for every section is in `evidence/`. All of it comes from one run on 
 | `05-cluster-state.txt` | nodes, pods, volumes and DB counts before teardown |
 | `06-terraform-destroy.txt` | `terraform destroy` (+ `06a`: workloads deleted to release PVCs) |
 
-**After this run** the application was simplified: cameras now record continuously as HLS and the UI plays them live; an archive is the last 60 s of that recording; unused S3/MinIO code, the unused `stream-segments` topic, eslint and docker-compose were removed; the API rejects unknown cameras and no longer returns DB errors; `scripts/start.ps1` / `stop.ps1` wrap the steps below. The Kafka/failover design measured in §5 is unchanged; re-run §3–§6 to refresh the evidence for the current code.
+**After this run** the application was simplified: cameras now record continuously as HLS and the UI plays them live; an archive is the last 60 s of that recording; unused S3/MinIO code, the unused `stream-segments` topic and eslint were removed (docker-compose was rewritten for the new design, see §10); the API rejects unknown cameras and no longer returns DB errors; `scripts/start.ps1` / `stop.ps1` wrap the steps below. The Kafka/failover design measured in §5 is unchanged; re-run §3–§6 to refresh the evidence for the current code.
 
 ---
 
@@ -197,8 +197,25 @@ These are approximate list prices. Check them in the AWS Pricing Calculator befo
 |---------|-----------|-------|
 | api-gateway | Jest + supertest | 27 |
 | archive-worker | Jest | 17 |
-| stream-simulator | Jest + supertest | 10 |
+| stream-simulator | Jest + supertest | 12 |
 | frontend | Vitest | 25 |
-| **Total** | | **79** |
+| **Total** | | **81** |
 
-All 79 tests pass (current code). They cover the HTTP layer through dependency injection (`createApp(deps)`). Bugs 8–14 in §2 sit in the wiring between services, which unit tests do not exercise. They were found only by running the system in §3–§5.
+All 81 tests pass (current code). They cover the HTTP layer through dependency injection (`createApp(deps)`). Bugs 8–14 in §2 sit in the wiring between services, which unit tests do not exercise. They were found only by running the system in §3–§5.
+
+## 10. Containers: image sizes and docker-compose
+
+All four images are multi-stage (`node:20-alpine` builder → `node:20-alpine` / `nginx:1.27-alpine` runtime), run as uid 1001 (`appuser`), and have a `.dockerignore` for `node_modules`, `dist` and test output. Sizes as reported by `docker image ls` (`evidence/07-docker-compose.txt`):
+
+| Image | Size | What it is made of |
+|-------|------|--------------------|
+| `absolvid-frontend` | 74.6 MB | nginx on Alpine + the built static UI. Node and the 200 MB of build dependencies stay in the builder stage |
+| `absolvid-api-gateway` | 295 MB | Node 20 Alpine runtime (most of it) + 37 MB production `node_modules` (`@kubernetes/client-node`, kafkajs, pg) |
+| `absolvid-archive-worker` | 399 MB | as above + **ffmpeg and its codec libraries** (`apk add ffmpeg`, ~128 MB in `/usr/lib`) |
+| `absolvid-stream-simulator` | 424 MB | as above + ffmpeg + 3.8 MB of demo footage |
+
+What brought them down: multi-stage builds (TypeScript, devDependencies and the Vite build never reach the runtime), `npm ci --omit=dev`, Alpine instead of Debian bases, and serving the UI from nginx instead of Node. The next cut would be a distroless or `node:20-alpine` image with a static ffmpeg build containing only the H.264/MPEG-TS codecs, or moving the API to a single-binary runtime. The ffmpeg images are big because of what they do, not because of what was left in them.
+
+**docker-compose.yml** brings the same six containers up locally with one command: `cp .env.example .env`, set a password, then `docker compose up --build -d --wait`, and the UI is on http://localhost:8080. The configuration is the same as the Terraform ConfigMap and Secret, passed as environment variables; the only per-machine value, `POSTGRES_PASSWORD`, comes from the git-ignored `.env`. Named volumes hold the database, segments and archive, so data survives `docker compose down`; `down -v` deletes it. Every service has a health check, and `depends_on: condition: service_healthy` starts the API and the worker only once Postgres and Kafka answer. Compose runs one archive-worker: failover is shown on Kubernetes, not here.
+
+Measured: first run ~4.5 min (base images pulled and four images built), later runs ~80 s, most of it Kafka start-up. In `evidence/07-docker-compose.txt` an archive request goes end to end: job `COMPLETED`, a 60 s / 3.2 MB `.mp4` served by nginx, live HLS playlist 200.

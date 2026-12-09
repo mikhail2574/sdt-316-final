@@ -17,6 +17,8 @@ Needs Docker Desktop (running, ≥ 6 GB memory), kind, kubectl and Terraform ≥
 ./scripts/stop.ps1                      # delete workloads, volumes and the cluster
 ```
 
+**Without Kubernetes:** `cp .env.example .env`, set `POSTGRES_PASSWORD`, then `docker compose up --build -d --wait` brings the same six containers up on http://localhost:8080 (one archive-worker; failover is a Kubernetes feature). `docker compose down` stops it, `down -v` also deletes the data.
+
 | Tool | Install (Windows) |
 |------|---------|
 | Docker Desktop | https://docs.docker.com/desktop/ |
