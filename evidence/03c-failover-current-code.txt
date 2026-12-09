@@ -1,0 +1,40 @@
+# Failover: chaos endpoint deletes one archive-worker pod while an archive request is sent every ~3.5 s
+# Captured 2026-12-09T23:09Z, kind cluster 'absolvid', current code (continuous HLS recording, 60 s clips)
+
+t=  0.2s  before: cn5j8[Running,Ready@absolvid-worker] wr2cs[Running,Ready@absolvid-worker2] 
+t=  1.0s  POST /api/chaos/kill-pod -> {"killed":"archive-worker-66ffb46df5-wr2cs","message":"Pod archive-worker-66ffb46df5-wr2cs deleted — Kubernetes will restart it"}
+t=  3.1s  pods: cn5j8[Running,Ready@absolvid-worker] ljn66[Pending@absolvid-worker2] wr2cs[Running,Terminating,Ready@absolvid-worker2] 
+t=  4.3s  pods: cn5j8[Running,Ready@absolvid-worker] ljn66[Running@absolvid-worker2] wr2cs[Running,Terminating,Ready@absolvid-worker2] 
+t=  5.1s  pods: cn5j8[Running,Ready@absolvid-worker] ljn66[Running@absolvid-worker2] 
+t=  9.5s  pods: cn5j8[Running,Ready@absolvid-worker] ljn66[Running,Ready@absolvid-worker2] 
+t= 95.3s  after: cn5j8[Running,Ready@absolvid-worker] ljn66[Running,Ready@absolvid-worker2] 
+
+Archive requests sent during the failover window:
+sent_at  camera  status     wait_s  worker_pod
+    2.5s  cam-1  COMPLETED     1.8  archive-worker-66ffb46df5-cn5j8
+    7.9s  cam-2  COMPLETED     0.9  archive-worker-66ffb46df5-cn5j8
+   12.5s  cam-3  COMPLETED     1.2  archive-worker-66ffb46df5-ljn66
+   17.3s  cam-1  COMPLETED     0.6  archive-worker-66ffb46df5-ljn66
+   21.9s  cam-2  COMPLETED     0.5  archive-worker-66ffb46df5-ljn66
+   26.4s  cam-3  COMPLETED     1.6  archive-worker-66ffb46df5-cn5j8
+   30.9s  cam-1  COMPLETED     0.5  archive-worker-66ffb46df5-cn5j8
+   35.6s  cam-2  COMPLETED     0.6  archive-worker-66ffb46df5-ljn66
+   40.3s  cam-3  COMPLETED     0.7  archive-worker-66ffb46df5-ljn66
+   44.9s  cam-1  COMPLETED     1.2  archive-worker-66ffb46df5-cn5j8
+   49.4s  cam-2  COMPLETED     0.9  archive-worker-66ffb46df5-ljn66
+   54.2s  cam-3  COMPLETED     0.6  archive-worker-66ffb46df5-ljn66
+   58.9s  cam-1  COMPLETED     0.8  archive-worker-66ffb46df5-cn5j8
+   63.7s  cam-2  COMPLETED     0.5  archive-worker-66ffb46df5-ljn66
+   68.1s  cam-3  COMPLETED     0.6  archive-worker-66ffb46df5-ljn66
+   72.4s  cam-1  COMPLETED     0.5  archive-worker-66ffb46df5-ljn66
+   76.9s  cam-2  COMPLETED     0.5  archive-worker-66ffb46df5-cn5j8
+   81.6s  cam-3  COMPLETED     0.6  archive-worker-66ffb46df5-cn5j8
+   86.2s  cam-1  COMPLETED     0.6  archive-worker-66ffb46df5-ljn66
+   90.5s  cam-2  COMPLETED     0.5  archive-worker-66ffb46df5-cn5j8
+
+Completed: 20 / 20
+
+Last log lines of the killed pod (archive-worker-66ffb46df5-wr2cs), captured with kubectl logs -f:
+  Defaulted container "archive-worker" out of: archive-worker, volume-permissions (init)
+  {"level":"INFO","timestamp":"2026-12-09T23:09:24.785Z","logger":"kafkajs","message":"[Runner] consumer not running, exiting","groupId":"archive-workers","memberId":"archive-worker-archive-worker-66ffb46df5-wr2cs-8b501f3d
+  {"level":"INFO","timestamp":"2026-12-09T23:09:24.924Z","logger":"kafkajs","message":"[Consumer] Stopped","groupId":"archive-workers"}

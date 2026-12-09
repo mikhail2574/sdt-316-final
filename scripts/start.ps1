@@ -84,7 +84,16 @@ try {
   if ($existing -notcontains $cluster) {
     Step 'Creating the kind cluster (1 control-plane + 2 workers)'
     # quoted: Windows PowerShell would split an unquoted -target=a.b at the dot
-    terraform apply '-target=null_resource.kubeconfig_update' -auto-approve -input=false; Check 'terraform apply (cluster)'
+    $applyArgs = @('-target=null_resource.kubeconfig_update', '-auto-approve', '-input=false')
+    # The cluster was deleted outside Terraform (kind delete, Docker reset), but the
+    # state still lists it, so a plain apply would think it exists and the next step
+    # would fail with "connection refused". Recreate it; the namespace, ConfigMap,
+    # Secret and volumes are found missing on refresh and recreated by the next apply.
+    if ((terraform state list 2>$null) -contains 'null_resource.kind_cluster') {
+      Write-Host 'Terraform state lists a cluster that no longer exists: recreating it.'
+      $applyArgs += '-replace=null_resource.kind_cluster'
+    }
+    terraform apply @applyArgs; Check 'terraform apply (cluster)'
   } else {
     kind export kubeconfig --name $cluster | Out-Null
   }

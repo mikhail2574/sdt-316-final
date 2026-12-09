@@ -1,14 +1,14 @@
 import { spawn, ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
-import { CAMERAS, Camera, buildFfmpegArgs, createApp } from './app';
+import { CAMERAS, Camera, buildFfmpegArgs, createApp, expiredSegments } from './app';
 
 const PORT            = Number(process.env.PORT ?? 3001);
 const SEGMENTS_PATH   = process.env.LOCAL_SEGMENTS_PATH ?? '/data/segments';
 const SOURCES_PATH    = process.env.SOURCES_PATH ?? '/app/sources';
 const SEGMENT_SECONDS = Number(process.env.SEGMENT_DURATION_S ?? 4);
-// keep ~3 minutes on disk so the archive-worker can cut the last minute
-const KEEP_SEGMENTS   = Math.ceil(180 / SEGMENT_SECONDS);
+// keep 3 minutes on disk so the archive-worker can always cut the last minute
+const RETAIN_SECONDS  = 180;
 
 const procs = new Map<string, ChildProcess>();
 let stopping = false;
@@ -29,9 +29,7 @@ function clearOldSegments(camera: Camera) {
 
 function startStream(camera: Camera) {
   const source = sourceFor(camera);
-  const args = buildFfmpegArgs(camera, {
-    outDir: SEGMENTS_PATH, segmentSeconds: SEGMENT_SECONDS, keepSegments: KEEP_SEGMENTS, source,
-  });
+  const args = buildFfmpegArgs(camera, { outDir: SEGMENTS_PATH, segmentSeconds: SEGMENT_SECONDS, source });
   const proc = spawn(process.env.FFMPEG_CMD ?? 'ffmpeg', args, { stdio: ['ignore', 'ignore', 'pipe'] });
   procs.set(camera.id, proc);
   console.log(`[sim] ${camera.id} streaming from ${source ?? 'generated test feed'}`);
@@ -54,6 +52,17 @@ for (const camera of CAMERAS) {
   clearOldSegments(camera);
   startStream(camera);
 }
+
+// Retention must never take recording down with it: if the volume is briefly
+// unavailable, log and try again on the next tick.
+setInterval(() => {
+  try {
+    const old = expiredSegments(fs.readdirSync(SEGMENTS_PATH), Date.now() / 1000, RETAIN_SECONDS);
+    for (const f of old) fs.rmSync(path.join(SEGMENTS_PATH, f), { force: true });
+  } catch (err) {
+    console.warn('[sim] segment cleanup failed:', (err as Error).message);
+  }
+}, 10_000);
 
 process.on('SIGTERM', () => {
   stopping = true;

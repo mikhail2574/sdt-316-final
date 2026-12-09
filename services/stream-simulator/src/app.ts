@@ -3,7 +3,7 @@ import express from 'express';
 export const CAMERAS = [
   { id: 'cam-1', label: 'Entrance',    hue: 0 },
   { id: 'cam-2', label: 'Parking',     hue: 120 },
-  { id: 'cam-3', label: 'Server Room', hue: 240 },
+  { id: 'cam-3', label: 'Store',       hue: 240 },
 ] as const;
 
 export type Camera = typeof CAMERAS[number];
@@ -36,9 +36,20 @@ export function createApp(state: StreamState) {
 export type HlsOptions = {
   outDir: string;
   segmentSeconds: number;
-  keepSegments: number;   // segments kept on disk for archiving (beyond the live playlist)
   source?: string;        // optional video file to loop instead of the generated test feed
 };
+
+/**
+ * Segment files older than `retainSeconds`, judged by the epoch in their name
+ * (<camera>_<epoch>.ts). ffmpeg's own delete_segments keeps far fewer files than
+ * hls_delete_threshold asks for, so retention is done here instead.
+ */
+export function expiredSegments(files: string[], nowSeconds: number, retainSeconds: number): string[] {
+  return files.filter(f => {
+    const m = /^cam-\d+_(\d+)\.ts$/.exec(f);
+    return m !== null && nowSeconds - Number(m[1]) > retainSeconds;
+  });
+}
 
 /**
  * ffmpeg arguments for one continuous camera feed written as HLS:
@@ -68,8 +79,7 @@ export function buildFfmpegArgs(camera: Camera, opts: HlsOptions): string[] {
     '-f', 'hls',
     '-hls_time', String(opts.segmentSeconds),
     '-hls_list_size', '6',
-    '-hls_delete_threshold', String(opts.keepSegments),
-    '-hls_flags', 'delete_segments+temp_file+independent_segments',
+    '-hls_flags', 'temp_file+independent_segments',
     '-strftime', '1',
     '-hls_segment_filename', `${opts.outDir}/${camera.id}_%s.ts`,
     `${opts.outDir}/${camera.id}.m3u8`,

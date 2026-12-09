@@ -1,0 +1,145 @@
+# Local development stack: the same six containers as on Kubernetes, one command.
+#
+#   cp .env.example .env          # once; set your own POSTGRES_PASSWORD
+#   docker compose up --build -d  # http://localhost:8080
+#   docker compose down           # keep data;  add -v to delete it too
+#
+# Configuration is the same as the Terraform ConfigMap/Secret (terraform/main.tf):
+# environment variables only, nothing baked into the images. The only value that
+# differs between machines, the database password, comes from .env (git-ignored).
+#
+# Differences from the cluster, on purpose:
+#   - one archive-worker instead of two: failover is demonstrated on Kubernetes
+#   - api-gateway has no Kubernetes API here, so the pod list and the
+#     "simulate a pod failure" button report that Kubernetes is not available
+
+# Own project name, so volumes never collide with an older checkout of this repo.
+name: absolvid
+
+x-app-config: &app-config
+  KAFKA_BROKERS: kafka:9092
+  KAFKA_REQUESTS_TOPIC: archive-requests
+  KAFKA_UPDATES_TOPIC: job-updates
+  KAFKA_GROUP_ID: archive-workers
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: "5432"
+  POSTGRES_DATABASE: absolvid
+  POSTGRES_USER: absolvid
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (see .env.example)}
+  LOCAL_SEGMENTS_PATH: /data/segments
+  LOCAL_ARCHIVE_PATH: /data/archive
+  WORK_DIR: /tmp/archive-work
+  SEGMENT_DURATION_S: "4"
+  ARCHIVE_WINDOW_S: "60"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: absolvid
+      POSTGRES_USER: absolvid
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (see .env.example)}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U absolvid -d absolvid"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Single-broker Kafka in KRaft mode, same settings as k8s/04-kafka.yaml.
+  kafka:
+    image: apache/kafka:3.7.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_NUM_PARTITIONS: 2
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_HEAP_OPTS: -Xmx512m -Xms512m
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 15s
+
+  stream-simulator:
+    build: ./services/stream-simulator
+    environment:
+      <<: *app-config
+      PORT: "3001"
+    volumes:
+      - segments:/data/segments
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:3001/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+  archive-worker:
+    build: ./services/archive-worker
+    environment:
+      <<: *app-config
+      PORT: "3002"
+    volumes:
+      - segments:/data/segments:ro
+      - archive:/data/archive
+    depends_on:
+      postgres: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+      stream-simulator: { condition: service_started }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:3002/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+  api-gateway:
+    build: ./services/api-gateway
+    environment:
+      <<: *app-config
+      PORT: "3000"
+    depends_on:
+      postgres: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:3000/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+  # nginx: static UI, /api proxy to api-gateway, /media from the shared volumes.
+  frontend:
+    build: ./services/frontend
+    ports:
+      - "8080:80"
+    volumes:
+      - segments:/data/segments:ro
+      - archive:/data/archive:ro
+    depends_on:
+      api-gateway: { condition: service_healthy }
+    healthcheck:
+      # 127.0.0.1, not localhost: in Alpine localhost resolves to ::1 first,
+      # and nginx.conf listens on IPv4 only.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+# Named volumes: data survives `docker compose down` and image rebuilds;
+# `docker compose down -v` deletes it.
+volumes:
+  postgres-data:
+  segments:
+  archive:

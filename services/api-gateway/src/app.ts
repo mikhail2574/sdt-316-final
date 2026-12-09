@@ -7,7 +7,7 @@ import * as k8s from '@kubernetes/client-node';
 export const CAMERAS = [
   { id: 'cam-1', label: 'Entrance',    color: '#e5484d' },
   { id: 'cam-2', label: 'Parking',     color: '#30a46c' },
-  { id: 'cam-3', label: 'Server Room', color: '#3e63dd' },
+  { id: 'cam-3', label: 'Store',       color: '#3e63dd' },
 ];
 
 const CAMERA_IDS = new Set(CAMERAS.map(c => c.id));

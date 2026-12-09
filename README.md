@@ -17,6 +17,8 @@ Needs Docker Desktop (running, ≥ 6 GB memory), kind, kubectl and Terraform ≥
 ./scripts/stop.ps1                      # delete workloads, volumes and the cluster
 ```
 
+**Without Kubernetes:** `cp .env.example .env`, set `POSTGRES_PASSWORD`, then `docker compose up --build -d --wait` brings the same six containers up on http://localhost:8080 (one archive-worker; failover is a Kubernetes feature). `docker compose down` stops it, `down -v` also deletes the data.
+
 | Tool | Install (Windows) |
 |------|---------|
 | Docker Desktop | https://docs.docker.com/desktop/ |
@@ -24,7 +26,7 @@ Needs Docker Desktop (running, ≥ 6 GB memory), kind, kubectl and Terraform ≥
 | kubectl | `winget install Kubernetes.kubectl` |
 | Terraform | `winget install Hashicorp.Terraform` |
 
-**Real footage:** the cameras show a generated test feed with camera name and clock. Put `cam-1.mp4` … `cam-3.mp4` into `services/stream-simulator/sources/` and run `./scripts/start.ps1 -Service stream-simulator` to loop real video instead.
+**Camera footage:** each camera loops 60 s of real public-domain CCTV footage (entrance, parking lot, store) from `services/stream-simulator/sources/` (sources and authors listed there), with the camera name and a live clock overlaid. Replace a file and run `./scripts/start.ps1 -Service stream-simulator` to change it; a camera without a file falls back to a generated test feed.
 
 ## How data flows
 
