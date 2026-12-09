@@ -53,9 +53,15 @@ for (const camera of CAMERAS) {
   startStream(camera);
 }
 
+// Retention must never take recording down with it: if the volume is briefly
+// unavailable, log and try again on the next tick.
 setInterval(() => {
-  const old = expiredSegments(fs.readdirSync(SEGMENTS_PATH), Date.now() / 1000, RETAIN_SECONDS);
-  for (const f of old) fs.rmSync(path.join(SEGMENTS_PATH, f), { force: true });
+  try {
+    const old = expiredSegments(fs.readdirSync(SEGMENTS_PATH), Date.now() / 1000, RETAIN_SECONDS);
+    for (const f of old) fs.rmSync(path.join(SEGMENTS_PATH, f), { force: true });
+  } catch (err) {
+    console.warn('[sim] segment cleanup failed:', (err as Error).message);
+  }
 }, 10_000);
 
 process.on('SIGTERM', () => {
