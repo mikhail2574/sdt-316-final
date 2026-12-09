@@ -15,7 +15,7 @@ Raw output for every section is in `evidence/`. All of it comes from one run on 
 | `05-cluster-state.txt` | nodes, pods, volumes and DB counts before teardown |
 | `06-terraform-destroy.txt` | `terraform destroy` (+ `06a`: workloads deleted to release PVCs) |
 
-**After this run** the application was simplified: cameras now record continuously as HLS and the UI plays them live; an archive is the last 60 s of that recording; unused S3/MinIO code, the unused `stream-segments` topic and eslint were removed (docker-compose was rewritten for the new design, see §10); the API rejects unknown cameras and no longer returns DB errors; `scripts/start.ps1` / `stop.ps1` wrap the steps below. The Kafka/failover design measured in §5 is unchanged; re-run §3–§6 to refresh the evidence for the current code.
+**After this run** the application was simplified: cameras now record continuously as HLS and the UI plays them live; an archive is the last 60 s of that recording; unused S3/MinIO code, the unused `stream-segments` topic and eslint were removed (docker-compose was rewritten for the new design, see §10); the API rejects unknown cameras and no longer returns DB errors; `scripts/start.ps1` / `stop.ps1` wrap the steps below. The Kafka/failover design measured in §5 is unchanged, and §5 now includes a re-run on the current code.
 
 ---
 
@@ -138,6 +138,16 @@ The same test before the fixes in §2 #14:
 | `03a` no SIGTERM handling | 31.6 s (SIGKILL) | 20 / 20 | 22.6 s |
 | `03b` SIGTERM handling only | 25.9 s | 20 / 20 | 30.5 s |
 | `03` SIGTERM + 10 s session timeout | 5.0 s | 20 / 20 | 2.3 s |
+
+Re-run on the current code (continuous HLS recording, 60 s clips) on 2026-12-10 with `scripts/failover-demo.sh` (`evidence/03c-failover-current-code.txt`):
+
+| Event | Time after kill |
+|-------|-----------------|
+| Replacement pod created (`Pending` on the same node) | 2.1 s |
+| Killed pod left the consumer group and was gone | 4.1 s |
+| Replacement pod `Ready` | 8.5 s |
+| **Archive requests completed / sent** | **20 / 20** |
+| **Longest wait for a request** | **1.8 s** |
 
 No request was lost in any run. The offset is committed only after a job finishes, so unfinished work is re-delivered.
 
