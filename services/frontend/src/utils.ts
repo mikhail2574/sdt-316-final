@@ -4,7 +4,7 @@ export interface Camera { id: string; label: string; color: string; }
 export const DEFAULT_CAMERAS: Camera[] = [
   { id: 'cam-1', label: 'Entrance',    color: '#e5484d' },
   { id: 'cam-2', label: 'Parking',     color: '#30a46c' },
-  { id: 'cam-3', label: 'Server Room', color: '#3e63dd' },
+  { id: 'cam-3', label: 'Store',       color: '#3e63dd' },
 ];
 
 export type Tone = 'neutral' | 'info' | 'progress' | 'success' | 'danger';

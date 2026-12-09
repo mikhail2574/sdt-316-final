@@ -41,3 +41,5 @@ data/
 !services/*/src/**/*.ts
 !services/*/src/**/*.tsx
 !services/*/*.config.ts
+# demo camera footage (public domain, ~4 MB) is part of the repo so a fresh clone shows real video
+!services/stream-simulator/sources/*.mp4
